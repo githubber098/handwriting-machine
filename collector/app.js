@@ -74,6 +74,10 @@ canvas.addEventListener("pointermove", (ev) => {
     if (addPoint(current, point(e), t0, allowMouse) && before) segment(current[before - 1], current[before]);
   }
 });
+// A resting palm starts Safari's long-press and double-tap handling, which can swallow the next Pencil down.
+for (const type of ["touchstart", "touchmove"]) {
+  document.addEventListener(type, (ev) => { if (!ev.target.closest("button")) ev.preventDefault(); }, { passive: false });
+}
 const end = (ev) => { if (endsStroke(activeId, ev)) current = null; };
 canvas.addEventListener("pointerup", end);
 canvas.addEventListener("pointercancel", end);
