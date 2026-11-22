@@ -4,3 +4,4 @@ data/corpus/
 __pycache__/
 .superpowers/
 .pytest_cache/
+collector/prompts.json
