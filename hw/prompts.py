@@ -1,4 +1,5 @@
 """Build the list of prompts that the owner writes on the iPad (spec 4.1)."""
+import hashlib
 import heapq
 import json
 import random
@@ -90,11 +91,13 @@ def build_prompts(text: str, script: Script, top_pairs: int = 300, top_triplets:
     out += [("sentence", s) for s in _greedy(_sentences(text, script), script, target, covered, n_sentences)]
     out += [("free", FREE_TEXT)] * 10
 
-    seen: dict[str, int] = {}
+    # Ids come from the text, so a new corpus does not give an old id to a different text.
+    seen: dict[tuple[str, str], int] = {}
     prompts = []
     for kind, t in out:
-        i = seen[kind] = seen.get(kind, -1) + 1
-        prompts.append(Prompt(f"{script}-{kind}-{i}", t, script, kind))
+        n = seen[(kind, t)] = seen.get((kind, t), -1) + 1
+        h = hashlib.sha1(t.encode("utf-8")).hexdigest()[:8]
+        prompts.append(Prompt(f"{script}-{kind}-{h}" + (f"-{n}" if n else ""), t, script, kind))
     return prompts
 
 

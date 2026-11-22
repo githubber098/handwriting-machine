@@ -34,3 +34,14 @@ def test_sentences_are_clean():
     text = '"quoted words are here now." (the bracket text is here). a clean line of words here.' * 3
     ps = build_prompts(text, "roman", n_words=0, n_sentences=5)
     assert [p.text for p in ps if p.kind == "sentence"] == ["a clean line of words here"]
+
+
+def test_ids_depend_on_text_not_position():
+    a = {p.text: p.id for p in build_prompts(TEXT, "roman", n_words=3, n_sentences=0)}
+    b = {p.text: p.id for p in build_prompts("zebra " * 10 + TEXT, "roman", n_words=3, n_sentences=0)}
+    assert a["the"] == b["the"]
+
+
+def test_repeated_free_prompts_have_distinct_ids():
+    ps = [p for p in build_prompts(TEXT, "roman", n_words=0, n_sentences=0) if p.kind == "free"]
+    assert len({p.id for p in ps}) == 10

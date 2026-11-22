@@ -8,8 +8,20 @@ export function newSession(now, rand) {
 // Only the Apple Pencil writes. A palm or finger on the glass adds nothing.
 export function addPoint(stroke, ev, t0, allowMouse = false) {
   if (ev.pointerType !== "pen" && !(allowMouse && ev.pointerType === "mouse")) return false;
-  stroke.push({ x: ev.x, y: ev.y, t: ev.timeStamp - t0, p: ev.pressure });
+  // Rounded values keep each sample about 3x smaller in localStorage.
+  const r = (v, d) => Math.round(v * d) / d;
+  stroke.push({ x: r(ev.x, 10), y: r(ev.y, 10), t: Math.round(ev.timeStamp - t0), p: r(ev.pressure, 1000) });
   return true;
+}
+
+// A palm lifting off the glass must not end the Pencil stroke.
+export function endsStroke(activeId, ev) {
+  return ev.pointerId === activeId;
+}
+
+// Returns false when the storage is full, so the page can stop and ask for a Save.
+export function saveToStore(storage, session) {
+  try { storage.setItem("hw-session", toStorage(session)); return true; } catch { return false; }
 }
 
 export function finishSample(session, prompt, strokes, canvas, linePitch, linesY) {

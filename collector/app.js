@@ -1,10 +1,12 @@
 // DOM part of the collector. The logic that tests cover is in session.js.
-import { newSession, addPoint, finishSample, toStorage, fromStorage } from "./session.js";
+import { newSession, addPoint, finishSample, toStorage, fromStorage, saveToStore, endsStroke } from "./session.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("pad"), ctx = canvas.getContext("2d");
 const allowMouse = new URLSearchParams(location.search).has("mouse");
 
+let ls = null;
+try { ls = window.localStorage; } catch {}
 const store = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
@@ -14,7 +16,7 @@ let prompts = [];
 let index = Number(store.get("hw-index") || 0);
 let pitch = Number(store.get("hw-pitch") || 80);
 let session = fromStorage(store.get("hw-session")) || newSession(new Date(), Math.random);
-let strokes = [], current = null, t0 = null;
+let strokes = [], current = null, t0 = null, activeId = null;
 
 function linesY() {
   const ys = [];
@@ -46,7 +48,7 @@ function show() {
   $("prompt").textContent = p ? p.text : "All prompts done. Press Save session.";
   $("script").textContent = p ? `${p.script} · ${p.kind}` : "";
   $("pitch").textContent = `${pitch}px`;
-  strokes = [];
+  strokes = []; t0 = null;
   draw();
 }
 
@@ -61,7 +63,7 @@ canvas.addEventListener("pointerdown", (ev) => {
   const s = [];
   if (!addPoint(s, point(ev), t, allowMouse)) return;
   t0 = t;
-  current = s; strokes.push(s);
+  current = s; strokes.push(s); activeId = ev.pointerId;
   canvas.setPointerCapture(ev.pointerId);
 });
 canvas.addEventListener("pointermove", (ev) => {
@@ -72,12 +74,12 @@ canvas.addEventListener("pointermove", (ev) => {
     if (addPoint(current, point(e), t0, allowMouse) && before) segment(current[before - 1], current[before]);
   }
 });
-const end = () => { current = null; };
+const end = (ev) => { if (endsStroke(activeId, ev)) current = null; };
 canvas.addEventListener("pointerup", end);
 canvas.addEventListener("pointercancel", end);
 
 function advance() {
-  index++; t0 = null;
+  index++;
   store.set("hw-index", String(index));
   show();
 }
@@ -88,11 +90,15 @@ $("next").onclick = () => {
   try {
     finishSample(session, p, strokes, { w: canvas.clientWidth, h: canvas.clientHeight }, pitch, linesY());
   } catch { $("note").textContent = "Write the prompt first, or press Skip."; return; }
-  store.set("hw-session", toStorage(session));
-  $("note").textContent = `${session.samples.length} samples in this session (not saved to a file yet).`;
+  if (ls && !saveToStore(ls, session)) {
+    session.samples.pop();
+    $("note").textContent = "Storage is full. Press Save session, then start a new session. This sample is still on the screen.";
+    return;
+  }
+  $("note").textContent = `${session.samples.length} samples in this session (not saved to a file yet)` + (ls ? "." : ". Autosave is off in this browser.");
   advance();
 };
-$("redo").onclick = () => { t0 = null; show(); };
+$("redo").onclick = show;
 $("skip").onclick = advance;
 $("save").onclick = () => {
   const blob = new Blob([JSON.stringify(session)], { type: "application/json" });
@@ -100,7 +106,14 @@ $("save").onclick = () => {
   a.href = URL.createObjectURL(blob);
   a.download = `hw-session-${session.session_id}.json`;
   a.click();
-  $("note").textContent = `Saved ${session.samples.length} samples. Send the file to the Mac with AirDrop or Gmail.`;
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  const n = session.samples.length;
+  // A new session after each confirmed Save keeps localStorage small.
+  if (n && confirm(`Did the file with ${n} samples download? Press OK to start a new session.`)) {
+    session = newSession(new Date(), Math.random);
+    store.set("hw-session", toStorage(session));
+    $("note").textContent = `Saved ${n} samples. Send the file to the Mac with AirDrop or Gmail.`;
+  }
 };
 const setPitch = (d) => { pitch = Math.max(40, pitch + d); store.set("hw-pitch", String(pitch)); show(); };
 $("pitchDown").onclick = () => setPitch(-4);

@@ -30,3 +30,25 @@ def test_wrong_version_rejected(tmp_path):
     _write(tmp_path / "hw-session-c.json", "c", [S], version=2)
     with pytest.raises(SessionError, match="version"):
         load_sessions(tmp_path)
+
+
+@pytest.mark.parametrize("bad", [
+    {**S, "text": None},
+    {**S, "strokes": [[["x", 0]]]},
+    {**S, "strokes": [[{"x": 0, "y": 0, "t": "0", "p": 0.5}]]},
+    {**S, "strokes": [[{"t": 0, "p": 0.5}]]},
+    ["not", "a", "dict"],
+])
+def test_bad_types_name_file_and_sample(tmp_path, bad):
+    _write(tmp_path / "hw-session-d.json", "d", [bad])
+    with pytest.raises(SessionError, match=r"hw-session-d\.json: sample 0"):
+        load_sessions(tmp_path)
+
+
+def test_missing_session_id_and_list_file(tmp_path):
+    (tmp_path / "hw-session-e.json").write_text(json.dumps({"version": 1, "samples": [S]}), encoding="utf-8")
+    with pytest.raises(SessionError, match="hw-session-e.json"):
+        load_sessions(tmp_path)
+    (tmp_path / "hw-session-e.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(SessionError, match="hw-session-e.json"):
+        load_sessions(tmp_path)

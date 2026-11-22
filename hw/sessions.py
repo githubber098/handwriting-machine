@@ -26,14 +26,21 @@ class Sample:
 def _check_sample(name: str, i: int, s: dict) -> Sample:
     def bad(msg: str) -> SessionError:
         return SessionError(f"{name}: sample {i}: {msg}")
+    if not isinstance(s, dict):
+        raise bad("not an object")
+    for key in ("prompt_id", "text", "kind"):
+        if not isinstance(s.get(key), str):
+            raise bad(f"{key} is not text")
     if s.get("script") not in SCRIPTS:
         raise bad(f"unknown script {s.get('script')!r}")
     strokes = s.get("strokes") or []
-    if not strokes or any(not st for st in strokes):
+    if not isinstance(strokes, list) or not strokes or any(not isinstance(st, list) or not st for st in strokes):
         raise bad("empty strokes")
+    num = (int, float)
     for st in strokes:
-        ts = [p["t"] for p in st]
-        if ts != sorted(ts):
+        if not all(isinstance(p, dict) and all(isinstance(p.get(k), num) for k in "xyt") for p in st):
+            raise bad("a point has no numeric x, y or t")
+        if any(b["t"] < a["t"] for a, b in zip(st, st[1:])):
             raise bad("time goes down inside a stroke")
     return Sample("", s["prompt_id"], s["text"], s["script"], s["kind"], strokes,
                   s.get("canvas", {}), s.get("line_pitch", 0), s.get("lines_y", []))
@@ -46,13 +53,12 @@ def load_sessions(folder: Path) -> list[Sample]:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as e:
             raise SessionError(f"{path.name}: cannot read: {e}") from e
+        if not isinstance(data, dict) or not isinstance(data.get("session_id"), str):
+            raise SessionError(f"{path.name}: not a session file (no session_id)")
         if data.get("version") != 1:
             raise SessionError(f"{path.name}: unknown version {data.get('version')!r}")
         for i, s in enumerate(data.get("samples", [])):
-            try:
-                sample = _check_sample(path.name, i, s)
-            except KeyError as e:
-                raise SessionError(f"{path.name}: sample {i}: missing field {e}") from e
+            sample = _check_sample(path.name, i, s)
             sample.session_id = data["session_id"]
             # The same file can arrive twice (AirDrop and Gmail), so keep each sample once.
             out[(sample.session_id, sample.prompt_id)] = sample

@@ -3,6 +3,7 @@ import argparse
 import functools
 import http.server
 import subprocess
+import sys
 from itertools import chain, zip_longest
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from hw.corpus import fetch_corpus
 from hw.coverage import coverage
 from hw.ngrams import count
 from hw.prompts import build_prompts, write_prompts
-from hw.sessions import load_sessions
+from hw.sessions import SessionError, load_sessions
 from hw.units import SCRIPTS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -41,7 +42,10 @@ def cmd_prompts(a):
 
 
 def cmd_coverage(a):
-    samples = load_sessions(a.sessions) if a.sessions.exists() else []
+    try:
+        samples = load_sessions(a.sessions) if a.sessions.exists() else []
+    except SessionError as e:
+        sys.exit(f"Error: {e}")
     counts = {s: count((a.corpus / f"{s}.txt").read_text(encoding="utf-8"), s) for s in SCRIPTS}
     report = coverage(samples, counts)
     print(f"{len(samples)} samples loaded from {a.sessions}")
@@ -56,8 +60,9 @@ def cmd_coverage(a):
 
 
 def cmd_serve(a):
-    ip = subprocess.run(["ipconfig", "getifaddr", "en0"], capture_output=True, text=True).stdout.strip()
-    print(f"Open this address in iPad Safari: http://{ip or '<your Mac IP>'}:{a.port}")
+    # The .local name stays the same when the IP changes, so Safari keeps the same saved session.
+    name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
+    print(f"Open this address in iPad Safari: http://{name or '<your Mac name>'}.local:{a.port}")
     print("Press Ctrl+C to stop.")
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT / "collector"))
     http.server.ThreadingHTTPServer(("0.0.0.0", a.port), handler).serve_forever()
