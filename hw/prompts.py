@@ -1,0 +1,101 @@
+"""Build the list of prompts that the owner writes on the iPad (spec 4.1)."""
+import heapq
+import json
+import random
+import string
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Literal
+
+import regex
+
+from hw.ngrams import count, ngrams, words_of
+from hw.units import Script, units
+
+Kind = Literal["unit", "pair", "triplet", "word", "sentence", "number", "free"]
+NATIVE_DIGITS = {"devanagari": "०१२३४५६७८९", "kannada": "೦೧೨೩೪೫೬೭೮೯"}
+MIN_UNIT_COUNT = 5
+FREE_TEXT = "Write anything (free text)"
+
+
+@dataclass
+class Prompt:
+    id: str
+    text: str
+    script: Script
+    kind: Kind
+
+
+def _grams(text: str, script: Script) -> set[tuple[str, ...]]:
+    out: set[tuple[str, ...]] = set()
+    for w in words_of(text, script):
+        us = units(w)
+        out.update(ngrams(us, 2) + ngrams(us, 3))
+    return out
+
+
+def _greedy(candidates: list[str], script: Script, target: set, covered: set, n: int) -> list[str]:
+    """Lazy greedy: pick the text that adds the most new target n-grams per unit of length."""
+    info = {c: (_grams(c, script) & target, max(1, sum(len(units(w)) for w in words_of(c, script)))) for c in candidates}
+    gain = lambda c: len(info[c][0] - covered) / info[c][1]
+    heap = [(-gain(c), c) for c in candidates]
+    heapq.heapify(heap)
+    picked: list[str] = []
+    while heap and len(picked) < n:
+        _, c = heapq.heappop(heap)
+        g = gain(c)
+        if heap and g < -heap[0][0]:
+            heapq.heappush(heap, (-g, c))  # the gain went down, so put it back
+            continue
+        picked.append(c)
+        covered |= info[c][0]
+    return picked
+
+
+def _sentences(text: str, script: Script) -> list[str]:
+    out = []
+    for s in regex.split(r"[.!?।\n]+", text):
+        s = " ".join(s.split())
+        tokens = regex.findall(r"[\p{L}\p{M}\p{N}‌‍]+", s)
+        if 4 <= len(tokens) <= 12 and len(words_of(s, script)) == len(tokens):
+            out.append(s)
+    return sorted(set(out))
+
+
+def build_prompts(text: str, script: Script, top_pairs: int = 300, top_triplets: int = 200,
+                  n_words: int = 400, n_sentences: int = 60, seed: int = 0) -> list[Prompt]:
+    rng = random.Random(seed)
+    c = count(text, script)
+    out: list[tuple[Kind, str]] = []
+
+    unit_texts = [u[0] for u, k in c[1].most_common() if k >= MIN_UNIT_COUNT and not u[0].isdigit()]
+    if script == "roman":
+        unit_texts += [ch for ch in string.ascii_letters if ch not in unit_texts]
+    out += [("unit", u) for u in unit_texts]
+
+    out += [("number", d) for d in string.digits + NATIVE_DIGITS.get(script, "")]
+    out += [("number", str(rng.randint(10, 999999))) for _ in range(20)]
+    if script in NATIVE_DIGITS:
+        table = str.maketrans(string.digits, NATIVE_DIGITS[script])
+        out += [("number", str(rng.randint(10, 999999)).translate(table)) for _ in range(5)]
+
+    pairs = [g for g, _ in c[2].most_common(top_pairs)]
+    triplets = [g for g, _ in c[3].most_common(top_triplets)]
+    out += [("pair", "".join(g)) for g in pairs] + [("triplet", "".join(g)) for g in triplets]
+
+    target, covered = set(pairs) | set(triplets), set()
+    out += [("word", w) for w in _greedy(sorted(set(words_of(text, script))), script, target, covered, n_words)]
+    out += [("sentence", s) for s in _greedy(_sentences(text, script), script, target, covered, n_sentences)]
+    out += [("free", FREE_TEXT)] * 10
+
+    seen: dict[str, int] = {}
+    prompts = []
+    for kind, t in out:
+        i = seen[kind] = seen.get(kind, -1) + 1
+        prompts.append(Prompt(f"{script}-{kind}-{i}", t, script, kind))
+    return prompts
+
+
+def write_prompts(prompts: list[Prompt], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps([asdict(p) for p in prompts], ensure_ascii=False, indent=1), encoding="utf-8")
