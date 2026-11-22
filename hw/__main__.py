@@ -11,7 +11,7 @@ from hw.corpus import fetch_corpus
 from hw.coverage import coverage
 from hw.ngrams import count
 from hw.prompts import build_prompts, write_prompts
-from hw.sessions import SessionError, load_sessions
+from hw.sessions import SessionError, load_sessions, save_upload
 from hw.units import SCRIPTS
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,12 +59,32 @@ def cmd_coverage(a):
             print(f"  {name:8} {r['covered']:>8} {r['total']:>6} {pct:>4.0f}%  {miss}")
 
 
+class Handler(http.server.SimpleHTTPRequestHandler):
+    """Serves the page, and takes POST /upload from the Send to Mac button."""
+    sessions = ROOT / "data/sessions"
+
+    def do_POST(self):
+        if self.path != "/upload":
+            return self.send_error(404)
+        n = int(self.headers.get("Content-Length") or 0)
+        if not 0 < n <= 50_000_000:
+            return self.send_error(413, "Session too big or empty")
+        try:
+            path = save_upload(self.rfile.read(n), self.sessions)
+        except SessionError as e:
+            return self.send_error(400, str(e))
+        print(f"Saved {path.name}")
+        self.send_response(200)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
 def cmd_serve(a):
     # The .local name stays the same when the IP changes, so Safari keeps the same saved session.
     name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
     print(f"Open this address in iPad Safari: http://{name or '<your Mac name>'}.local:{a.port}")
     print("Press Ctrl+C to stop.")
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(ROOT / "collector"))
+    handler = functools.partial(Handler, directory=str(ROOT / "collector"))
     http.server.ThreadingHTTPServer(("0.0.0.0", a.port), handler).serve_forever()
 
 

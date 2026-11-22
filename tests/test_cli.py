@@ -26,3 +26,28 @@ def test_coverage_bad_file_prints_error(tmp_path):
     r = subprocess.run([sys.executable, "-m", "hw", "coverage", "--sessions", str(tmp_path),
                         "--corpus", str(tmp_path / "corpus")], capture_output=True, text=True)
     assert r.returncode == 1 and "hw-session-x.json" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_serve_upload_saves_session(tmp_path, monkeypatch):
+    import http.server
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    from hw.__main__ import Handler
+    monkeypatch.setattr(Handler, "sessions", tmp_path)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/upload"
+    sample = {"prompt_id": "p", "text": "in", "script": "roman", "kind": "word", "strokes": [[{"x": 0, "y": 0, "t": 0}]]}
+    body = json.dumps({"version": 1, "session_id": "ab12", "samples": [sample]}).encode()
+    try:
+        assert urllib.request.urlopen(urllib.request.Request(url, data=body)).status == 200
+        assert (tmp_path / "hw-session-ab12.json").read_bytes() == body
+        try:
+            urllib.request.urlopen(urllib.request.Request(url, data=b"junk"))
+            assert False, "bad upload accepted"
+        except urllib.error.HTTPError as e:
+            assert e.code == 400
+    finally:
+        srv.shutdown()

@@ -52,3 +52,34 @@ def test_missing_session_id_and_list_file(tmp_path):
     (tmp_path / "hw-session-e.json").write_text("[]", encoding="utf-8")
     with pytest.raises(SessionError, match="hw-session-e.json"):
         load_sessions(tmp_path)
+
+
+def _body(sid="c64c448b77fa", samples=(S,)):
+    return json.dumps({"version": 1, "session_id": sid, "created": "x", "device": "ipad", "samples": list(samples)}).encode()
+
+
+def test_save_upload_writes_session_file(tmp_path):
+    from hw.sessions import save_upload
+    path = save_upload(_body(), tmp_path)
+    assert path == tmp_path / "hw-session-c64c448b77fa.json"
+    assert len(load_sessions(tmp_path)) == 1
+
+
+def test_save_upload_rejects_path_in_session_id(tmp_path):
+    from hw.sessions import save_upload
+    with pytest.raises(SessionError, match="session_id"):
+        save_upload(_body(sid="../../evil"), tmp_path)
+    assert not list(tmp_path.parent.glob("evil*"))
+
+
+def test_save_upload_rejects_bad_sample(tmp_path):
+    from hw.sessions import save_upload
+    with pytest.raises(SessionError, match="sample 0"):
+        save_upload(_body(samples=[{**S, "strokes": []}]), tmp_path)
+    assert not list(tmp_path.iterdir())
+
+
+def test_save_upload_rejects_bad_json(tmp_path):
+    from hw.sessions import save_upload
+    with pytest.raises(SessionError):
+        save_upload(b"not json", tmp_path)

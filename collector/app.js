@@ -119,7 +119,23 @@ $("save").onclick = () => {
     $("note").textContent = `Saved ${n} samples. Send the file to the Mac with AirDrop or Gmail.`;
   }
 };
-const setPitch = (d) => { pitch = Math.max(40, pitch + d); store.set("hw-pitch", String(pitch)); show(); };
+$("send").onclick = async () => {
+  const n = session.samples.length;
+  if (!n) { $("note").textContent = "No samples to send yet."; return; }
+  $("note").textContent = `Sending ${n} samples…`;
+  try {
+    const r = await fetch("upload", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(session) });
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+  } catch (e) {
+    $("note").textContent = `Send failed (${e.message}). Is the Mac server on? Your samples are still here. You can use Save session instead.`;
+    return;
+  }
+  // The Mac has the file now, so start a new session to keep localStorage small.
+  session = newSession(new Date(), Math.random);
+  store.set("hw-session", toStorage(session));
+  $("note").textContent = `Sent ${n} samples to the Mac.`;
+};
+const setPitch =(d) => { pitch = Math.max(40, pitch + d); store.set("hw-pitch", String(pitch)); show(); };
 $("pitchDown").onclick = () => setPitch(-4);
 $("pitchUp").onclick = () => setPitch(4);
 window.addEventListener("resize", draw);
