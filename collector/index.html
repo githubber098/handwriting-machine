@@ -18,23 +18,25 @@
   button.primary { background: var(--ink); color: #fff; }
   #note { color: var(--muted); margin-top: 8px; min-height: 20px; }
   #prompt { margin-bottom: 0; }
+  .actions { justify-content: flex-end; }
+  #next { min-width: 160px; min-height: 56px; font-size: 22px; }
 </style>
 </head>
 <body>
   <header><span id="script"></span><span id="counter"></span></header>
   <div id="prompt">Loading…</div>
   <div class="row">
-    <button id="next" class="primary">Next</button>
-    <button id="redo">Redo</button>
-    <button id="skip">Skip</button>
-    <button id="send">Send to Mac</button>
-    <button id="save">Save session</button>
-  </div>
-  <div class="row">
     <span style="align-self:center">Line spacing:</span>
     <button id="pitchDown">−</button><span id="pitch" style="align-self:center"></span><button id="pitchUp">+</button>
   </div>
   <div id="note"></div>
+  <div class="row actions">
+    <button id="send">Send to Mac</button>
+    <button id="save">Save session</button>
+    <button id="skip">Skip</button>
+    <button id="redo">Redo</button>
+    <button id="next" class="primary">Next</button>
+  </div>
   <canvas id="pad"></canvas>
   <script type="module" src="app.js"></script>
 </body>
