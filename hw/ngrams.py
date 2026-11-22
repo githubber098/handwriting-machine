@@ -5,11 +5,11 @@ import regex
 
 from hw.units import Script, script_of, units
 
-JOINERS = {"‌", "‍"}
+JOINERS = {"\u200c", "\u200d"}
 
 
 def words_of(text: str, script: Script) -> list[str]:
-    tokens = regex.findall(r"[\p{L}\p{M}\p{N}‌‍]+", text)
+    tokens = regex.findall(r"[\p{L}\p{M}\p{N}\u200c\u200d]+", text)
     words = [t for t in tokens if all(c in JOINERS or script_of(c) == script for c in t)]
     # shortcut: Roman is counted in lowercase; capitals get their own unit prompts.
     return [w.lower() for w in words] if script == "roman" else words

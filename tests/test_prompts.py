@@ -28,3 +28,9 @@ def test_greedy_word_adds_new_coverage():
 
 def test_same_seed_same_output():
     assert build_prompts(TEXT, "roman") == build_prompts(TEXT, "roman")
+
+
+def test_sentences_are_clean():
+    text = '"quoted words are here now." (the bracket text is here). a clean line of words here.' * 3
+    ps = build_prompts(text, "roman", n_words=0, n_sentences=5)
+    assert [p.text for p in ps if p.kind == "sentence"] == ["a clean line of words here"]

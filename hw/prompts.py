@@ -56,8 +56,10 @@ def _sentences(text: str, script: Script) -> list[str]:
     out = []
     for s in regex.split(r"[.!?।\n]+", text):
         s = " ".join(s.split())
-        tokens = regex.findall(r"[\p{L}\p{M}\p{N}‌‍]+", s)
-        if 4 <= len(tokens) <= 12 and len(words_of(s, script)) == len(tokens):
+        tokens = regex.findall(r"[\p{L}\p{M}\p{N}\u200c\u200d]+", s)
+        # Keep plain sentences only: no quotes, brackets or colons, and a letter first.
+        plain = regex.fullmatch(r"\p{L}[\p{L}\p{M}\p{N}\u200c\u200d ,\-]*", s)
+        if plain and 4 <= len(tokens) <= 12 and len(words_of(s, script)) == len(tokens):
             out.append(s)
     return sorted(set(out))
 
