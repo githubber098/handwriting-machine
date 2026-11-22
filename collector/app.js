@@ -134,17 +134,28 @@ $("send").onclick = async () => {
   session = newSession(new Date(), Math.random);
   store.set("hw-session", toStorage(session));
   $("note").textContent = `Sent ${n} samples to the Mac.`;
+  // The Mac reordered the list for what is still missing, so load it.
+  loadPrompts().catch(() => {});
 };
 const setPitch =(d) => { pitch = Math.max(40, pitch + d); store.set("hw-pitch", String(pitch)); show(); };
 $("pitchDown").onclick = () => setPitch(-4);
 $("pitchUp").onclick = () => setPitch(4);
 window.addEventListener("resize", draw);
 
-fetch("prompts.json").then((r) => r.json()).then((list) => {
-  prompts = list;
-  // A new prompt list starts at prompt 1, so the old position does not skip prompts.
-  const listKey = `${list.length}:${list[0]?.id}`;
-  if (store.get("hw-list") !== listKey) { index = 0; store.set("hw-index", "0"); store.set("hw-list", listKey); }
+// A different prompt list (new order or new scripts) starts at prompt 1, so the old position does not skip prompts.
+function listKey(list) {
+  let h = 0;
+  for (const ch of list.map((p) => p.id).join()) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return `${list.length}:${h}`;
+}
+function loadPrompts() {
+  return fetch("prompts.json").then((r) => r.json()).then((list) => {
+    prompts = list;
+    const key = listKey(list);
+    if (store.get("hw-list") !== key) { index = 0; store.set("hw-index", "0"); store.set("hw-list", key); }
+    show();
+  });
+}
+loadPrompts().then(() => {
   if (session.samples.length) $("note").textContent = `Restored an unsaved session with ${session.samples.length} samples.`;
-  show();
 }).catch(() => { $("prompt").textContent = "prompts.json not found. Run: python -m hw prompts"; });

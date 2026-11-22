@@ -36,6 +36,7 @@ def test_serve_upload_saves_session(tmp_path, monkeypatch):
     import urllib.request
     from hw.__main__ import Handler
     monkeypatch.setattr(Handler, "sessions", tmp_path)
+    monkeypatch.setattr(Handler, "prompts_out", tmp_path / "no-prompts.json")
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{srv.server_address[1]}/upload"

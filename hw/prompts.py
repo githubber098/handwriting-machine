@@ -4,6 +4,7 @@ import heapq
 import json
 import random
 import string
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal
@@ -102,3 +103,41 @@ def build_prompts(text: str, script: Script, top_pairs: int = 300, top_triplets:
 def write_prompts(prompts: list[Prompt], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps([asdict(p) for p in prompts], ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def _prompt_grams(p: Prompt) -> Counter:
+    c = count(p.text, p.script)
+    return Counter({(p.script, n, g): k for n in (1, 2, 3) for g, k in c[n].items()})
+
+
+def order_for_coverage(prompts: list[Prompt], targets: set, have: Counter, need: int = 3) -> list[Prompt]:
+    """Lazy greedy: next comes the prompt that adds the most missing target instances per unit written.
+
+    targets and have use (script, n, gram) keys. A target is missing until it has `need` instances.
+    Prompts that add nothing keep their old order at the end.
+    """
+    have = Counter(have)
+    info = []
+    for p in prompts:
+        g = _prompt_grams(p)
+        info.append(({k: v for k, v in g.items() if k in targets}, max(1, sum(v for k, v in g.items() if k[1] == 1))))
+
+    def gain(i: int) -> float:
+        useful, length = info[i]
+        return sum(min(v, max(0, need - have[k])) for k, v in useful.items()) / length
+
+    heap = [(-gain(i), i) for i in range(len(prompts))]
+    heapq.heapify(heap)
+    picked, rest = [], []
+    while heap:
+        _, i = heapq.heappop(heap)
+        g = gain(i)
+        if g <= 0:
+            rest.append(i)
+            continue
+        if heap and g < -heap[0][0]:
+            heapq.heappush(heap, (-g, i))  # the gain went down, so put it back
+            continue
+        picked.append(i)
+        have.update(info[i][0])
+    return [prompts[i] for i in picked + sorted(rest)]

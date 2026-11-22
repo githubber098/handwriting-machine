@@ -2,15 +2,17 @@
 import argparse
 import functools
 import http.server
+import json
 import subprocess
 import sys
+from collections import Counter
 from itertools import chain, zip_longest
 from pathlib import Path
 
 from hw.corpus import fetch_corpus
-from hw.coverage import coverage
+from hw.coverage import DEFAULT_TOP, coverage, written
 from hw.ngrams import count
-from hw.prompts import build_prompts, write_prompts
+from hw.prompts import build_prompts, order_for_coverage, write_prompts
 from hw.sessions import SessionError, load_sessions, save_upload
 from hw.units import SCRIPTS
 
@@ -34,11 +36,27 @@ def cmd_corpus(a):
         print(f"{s}: {len(text):,} characters")
 
 
+def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts) -> int:
+    """Write the prompt list, best new coverage per unit first, counted against the samples already written."""
+    texts = {s: (corpus / f"{s}.txt").read_text(encoding="utf-8") for s in scripts}
+    candidates = mix([build_prompts(texts[s], s) for s in scripts])
+    samples = load_sessions(sessions) if sessions.exists() else []
+    targets, have = set(), Counter()
+    for s in scripts:
+        counts = count(texts[s], s)
+        targets |= {(s, n, g) for n, k in DEFAULT_TOP.items() for g, _ in counts[n].most_common(k)}
+        have.update({(s, n, g): v for n, c in written(samples, s).items() for g, v in c.items()})
+    out = order_for_coverage(candidates, targets, have)
+    write_prompts(out, out_path)
+    return len(out)
+
+
 def cmd_prompts(a):
-    per = [build_prompts((a.corpus / f"{s}.txt").read_text(encoding="utf-8"), s) for s in a.scripts]
-    out = mix(per)
-    write_prompts(out, a.out)
-    print(f"{len(out)} prompts written to {a.out}")
+    try:
+        n = rebuild_prompts(a.corpus, a.sessions, a.out, a.scripts)
+    except SessionError as e:
+        sys.exit(f"Error: {e}")
+    print(f"{n} prompts written to {a.out}, best new coverage first")
 
 
 def cmd_coverage(a):
@@ -62,6 +80,8 @@ def cmd_coverage(a):
 class Handler(http.server.SimpleHTTPRequestHandler):
     """Serves the page, and takes POST /upload from the Send to Mac button."""
     sessions = ROOT / "data/sessions"
+    corpus = ROOT / "data/corpus"
+    prompts_out = ROOT / "collector/prompts.json"
 
     def end_headers(self):
         # Safari must not keep an old prompts.json or app.js after a change.
@@ -79,6 +99,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except SessionError as e:
             return self.send_error(400, str(e))
         print(f"Saved {path.name}")
+        if self.prompts_out.exists():
+            # New samples change what is missing, so put the most useful prompts first again.
+            try:
+                scripts = sorted({p["script"] for p in json.loads(self.prompts_out.read_text(encoding="utf-8"))})
+                rebuild_prompts(self.corpus, self.sessions, self.prompts_out, scripts)
+                print("Prompt list reordered")
+            except (OSError, ValueError) as e:  # the session is saved, so only the order stays old
+                print(f"Prompt list not reordered: {e}")
         self.send_response(200)
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -99,6 +127,7 @@ def main():
     c = sub.add_parser("corpus"); c.add_argument("--articles", type=int, default=300); c.set_defaults(f=cmd_corpus)
     c = sub.add_parser("prompts"); c.add_argument("--out", type=Path, default=ROOT / "collector/prompts.json"); c.set_defaults(f=cmd_prompts)
     c.add_argument("--scripts", nargs="+", choices=SCRIPTS, default=list(SCRIPTS), help="for example: --scripts roman")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c = sub.add_parser("coverage"); c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions"); c.set_defaults(f=cmd_coverage)
     c = sub.add_parser("serve"); c.add_argument("--port", type=int, default=8000); c.set_defaults(f=cmd_serve)
     for s in sub.choices.values():

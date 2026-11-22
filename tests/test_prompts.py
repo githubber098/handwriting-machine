@@ -1,3 +1,5 @@
+from collections import Counter
+
 from hw.prompts import build_prompts
 
 TEXT = "the cat sat on the mat. the hat is on the cat. " * 20
@@ -46,3 +48,40 @@ def test_ids_depend_on_text_not_position():
 def test_repeated_text_gets_distinct_ids():
     ps = build_prompts("1 2 3 " * 50, "roman", n_words=0, n_sentences=0)
     assert len({p.id for p in ps}) == len(ps)
+
+
+def _p(t, kind="word"):
+    from hw.prompts import Prompt
+    return Prompt(f"roman-{kind}-{t}", t, "roman", kind)
+
+
+def _targets(*grams):
+    return {("roman", len(g), g) for g in grams}
+
+
+def test_order_puts_most_new_coverage_per_letter_first():
+    from hw.prompts import order_for_coverage
+    t = _targets(("a",), ("b",), ("a", "b"))
+    out = order_for_coverage([_p("zz"), _p("ab")], t, Counter())
+    assert [p.text for p in out] == ["ab", "zz"]
+
+
+def test_order_skips_targets_already_written_enough():
+    from hw.prompts import order_for_coverage
+    t = _targets(("a",), ("b",), ("a", "b"), ("c",))
+    have = Counter({g: 3 for g in _targets(("a",), ("b",), ("a", "b"))})
+    out = order_for_coverage([_p("ab"), _p("c")], t, have)
+    assert [p.text for p in out] == ["c", "ab"]
+
+
+def test_order_updates_after_each_pick():
+    from hw.prompts import order_for_coverage
+    t = _targets(("a",), ("b",), ("a", "b"), ("c",), ("d",), ("c", "d"))
+    out = order_for_coverage([_p("ab"), _p("ab", "pair"), _p("cd")], t, Counter(), need=1)
+    assert [p.text for p in out] == ["ab", "cd", "ab"]
+
+
+def test_order_keeps_zero_gain_prompts_in_old_order_at_end():
+    from hw.prompts import order_for_coverage
+    out = order_for_coverage([_p("x"), _p("y"), _p("ab")], _targets(("a",)), Counter())
+    assert [p.text for p in out] == ["ab", "x", "y"]
