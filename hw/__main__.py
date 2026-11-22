@@ -35,7 +35,7 @@ def cmd_corpus(a):
 
 
 def cmd_prompts(a):
-    per = [build_prompts((a.corpus / f"{s}.txt").read_text(encoding="utf-8"), s) for s in SCRIPTS]
+    per = [build_prompts((a.corpus / f"{s}.txt").read_text(encoding="utf-8"), s) for s in a.scripts]
     out = mix(per)
     write_prompts(out, a.out)
     print(f"{len(out)} prompts written to {a.out}")
@@ -62,6 +62,11 @@ def cmd_coverage(a):
 class Handler(http.server.SimpleHTTPRequestHandler):
     """Serves the page, and takes POST /upload from the Send to Mac button."""
     sessions = ROOT / "data/sessions"
+
+    def end_headers(self):
+        # Safari must not keep an old prompts.json or app.js after a change.
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
 
     def do_POST(self):
         if self.path != "/upload":
@@ -93,6 +98,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("corpus"); c.add_argument("--articles", type=int, default=300); c.set_defaults(f=cmd_corpus)
     c = sub.add_parser("prompts"); c.add_argument("--out", type=Path, default=ROOT / "collector/prompts.json"); c.set_defaults(f=cmd_prompts)
+    c.add_argument("--scripts", nargs="+", choices=SCRIPTS, default=list(SCRIPTS), help="for example: --scripts roman")
     c = sub.add_parser("coverage"); c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions"); c.set_defaults(f=cmd_coverage)
     c = sub.add_parser("serve"); c.add_argument("--port", type=int, default=8000); c.set_defaults(f=cmd_serve)
     for s in sub.choices.values():

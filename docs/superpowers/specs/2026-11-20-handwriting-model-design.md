@@ -59,7 +59,7 @@ A web page runs in Safari on the iPad.
 - Some prompts are single letters (or aksharas), and some are frequent pairs and triplets by themselves (owner's decision). These samples give recorded pieces with known boundaries, so the owner does not mark boundaries inside sentences by hand.
 - The other prompts are real words and sentences, so the owner writes naturally and the learned model sees letters in context.
 - Numbers are included: the digits 0-9 and multi-digit numbers. Kannada and Devanagari digits are also included, at a lower share **(builder's call)**.
-- The owner also writes some free text, so that natural strike-outs and corrections appear in the data.
+- No free-text prompts (removed on 2026-11-22). Free text has no transcript, so model A cannot learn from it. Strike-out data comes from the notebook scans (4.2).
 
 ### 4.2 Notebook scans (style and page statistics)
 

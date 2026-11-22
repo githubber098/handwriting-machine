@@ -6,7 +6,8 @@ TEXT = "the cat sat on the mat. the hat is on the cat. " * 20
 def test_kinds_and_ids():
     ps = build_prompts(TEXT, "roman", top_pairs=5, top_triplets=3, n_words=4, n_sentences=2)
     kinds = [p.kind for p in ps]
-    assert {"unit", "number", "pair", "triplet", "word", "sentence", "free"} <= set(kinds)
+    assert {"unit", "number", "pair", "triplet", "word", "sentence"} <= set(kinds)
+    assert "free" not in kinds  # free text has no transcript, so no model can learn from it
     assert len({p.id for p in ps}) == len(ps)
 
 
@@ -42,6 +43,6 @@ def test_ids_depend_on_text_not_position():
     assert a["the"] == b["the"]
 
 
-def test_repeated_free_prompts_have_distinct_ids():
-    ps = [p for p in build_prompts(TEXT, "roman", n_words=0, n_sentences=0) if p.kind == "free"]
-    assert len({p.id for p in ps}) == 10
+def test_repeated_text_gets_distinct_ids():
+    ps = build_prompts("1 2 3 " * 50, "roman", n_words=0, n_sentences=0)
+    assert len({p.id for p in ps}) == len(ps)

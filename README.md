@@ -20,7 +20,7 @@ uv run python -m hw corpus
 2. Build the prompt list:
 
 ```bash
-uv run python -m hw prompts
+uv run python -m hw prompts --scripts roman   # Roman only for now. Remove --scripts for all three scripts.
 ```
 
 ## Write on the iPad
@@ -37,10 +37,8 @@ uv run python -m hw serve
 3. On first use, set **Line spacing** with **−** and **+** so the lines match your notebook.
 4. Write each prompt with the Apple Pencil. Write naturally. You can write above or below the line.
 5. Press **Next** for the next prompt. Press **Redo** to clear. Press **Skip** to leave a prompt out.
-6. For "Write anything" prompts, write freely. Strike out words as you normally do.
-7. Press **Save session** when you stop.
-8. Send the downloaded `hw-session-….json` file to the Mac with AirDrop or Gmail.
-9. Put the file in `data/sessions/` in this folder.
+6. Press **Send to Mac** when you stop. The Mac saves the session in `data/sessions/`.
+7. If the send fails, press **Save session**. Send the downloaded `hw-session-….json` file to the Mac with AirDrop or Gmail, and put it in `data/sessions/`.
 
 You can save many times. If the same file arrives twice, it is counted once.
 

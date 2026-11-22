@@ -51,3 +51,13 @@ def test_serve_upload_saves_session(tmp_path, monkeypatch):
             assert e.code == 400
     finally:
         srv.shutdown()
+
+
+def test_prompts_for_one_script_only(tmp_path):
+    import json
+    (tmp_path / "roman.txt").write_text("the cat sat on the mat. " * 20, encoding="utf-8")
+    out = tmp_path / "prompts.json"
+    r = subprocess.run([sys.executable, "-m", "hw", "prompts", "--scripts", "roman", "--out", str(out),
+                        "--corpus", str(tmp_path)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert {p["script"] for p in json.loads(out.read_text(encoding="utf-8"))} == {"roman"}

@@ -142,6 +142,9 @@ window.addEventListener("resize", draw);
 
 fetch("prompts.json").then((r) => r.json()).then((list) => {
   prompts = list;
+  // A new prompt list starts at prompt 1, so the old position does not skip prompts.
+  const listKey = `${list.length}:${list[0]?.id}`;
+  if (store.get("hw-list") !== listKey) { index = 0; store.set("hw-index", "0"); store.set("hw-list", listKey); }
   if (session.samples.length) $("note").textContent = `Restored an unsaved session with ${session.samples.length} samples.`;
   show();
 }).catch(() => { $("prompt").textContent = "prompts.json not found. Run: python -m hw prompts"; });

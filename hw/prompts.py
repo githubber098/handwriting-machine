@@ -13,10 +13,9 @@ import regex
 from hw.ngrams import count, ngrams, words_of
 from hw.units import Script, units
 
-Kind = Literal["unit", "pair", "triplet", "word", "sentence", "number", "free"]
+Kind = Literal["unit", "pair", "triplet", "word", "sentence", "number"]
 NATIVE_DIGITS = {"devanagari": "०१२३४५६७८९", "kannada": "೦೧೨೩೪೫೬೭೮೯"}
 MIN_UNIT_COUNT = 5
-FREE_TEXT = "Write anything (free text)"
 
 
 @dataclass
@@ -89,7 +88,6 @@ def build_prompts(text: str, script: Script, top_pairs: int = 300, top_triplets:
     target, covered = set(pairs) | set(triplets), set()
     out += [("word", w) for w in _greedy(sorted(set(words_of(text, script))), script, target, covered, n_words)]
     out += [("sentence", s) for s in _greedy(_sentences(text, script), script, target, covered, n_sentences)]
-    out += [("free", FREE_TEXT)] * 10
 
     # Ids come from the text, so a new corpus does not give an old id to a different text.
     seen: dict[tuple[str, str], int] = {}
