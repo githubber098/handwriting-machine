@@ -179,6 +179,31 @@ class LabelHandler(NoStoreHandler):
         self.send_json({"saved": name})
 
 
+def cmd_notebook_stats(a):
+    import numpy as np
+    from hw.notebook.labels import LabelError
+    from hw.notebook.stats import script_stats
+    try:
+        stats = script_stats(a.data / "labels", a.data / "pages")
+    except (LabelError, FileNotFoundError) as e:
+        sys.exit(f"Error: {e}")
+    if not stats:
+        sys.exit("No checked pages yet. Tick Page checked in the labeler and press Save.")
+    out = a.data / "stats.json"
+    out.write_text(json.dumps(stats), encoding="utf-8")
+    for script, st in stats.items():
+        print(f"\n{script}: {st['pages']} pages, {st['words']} words, strike-out rate {st['strike_rate']:.1%}"
+              f" (single {st['strike_shapes']['single']}, double {st['strike_shapes']['double']},"
+              f" scribble {st['strike_shapes']['scribble']})")
+        print(f"  {'':16} {'10%':>7} {'median':>7} {'90%':>7}   (lengths in line spacings, slant in degrees)")
+        for k in ("x_height", "thickness", "slant", "gap", "baseline_offset", "drift_slope", "drift_resid",
+                  "left_margin", "right_end"):
+            v = st[k]
+            row = " ".join(f"{x:>7.3f}" for x in np.percentile(v, [10, 50, 90])) if v else "      -       -       -"
+            print(f"  {k:16} {row}")
+    print(f"\nSaved to {out}")
+
+
 def cmd_label(a):
     LabelHandler.data = a.data
     print(f"Open this address in a browser on this Mac: http://127.0.0.1:{a.port}")
@@ -221,6 +246,9 @@ def main():
     c.add_argument("--out", type=Path, default=NOTEBOOK)
     c.add_argument("--script", choices=SCRIPTS, default="roman")
     c.set_defaults(f=cmd_notebook_import)
+    c = nb.add_parser("stats", help="measure the checked pages and write stats.json")
+    c.add_argument("--data", type=Path, default=NOTEBOOK)
+    c.set_defaults(f=cmd_notebook_stats)
     c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")
     c.add_argument("--port", type=int, default=8001); c.set_defaults(f=cmd_label)
     c.add_argument("--data", type=Path, default=NOTEBOOK)

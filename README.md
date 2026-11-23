@@ -77,6 +77,16 @@ uv run python -m hw label
 3. Tag each struck-out word: **1** single line, **2** double line, **3** scribble.
 4. Set the script, tick **Page checked**, and press **Save**. Only checked pages go into the statistics.
 
+## Measure the notebook pages
+
+Run this command after you check some pages in the labeler:
+
+```bash
+uv run python -m hw notebook stats
+```
+
+It writes `data/notebook/stats.json` and shows, per script, the 10%, median and 90% values of letter height, thickness, slant, word gaps, baseline, margins, and the strike-out rate. Lengths are in line spacings: 1.0 is the distance between two ruled lines.
+
 ## Tests
 
 ```bash
