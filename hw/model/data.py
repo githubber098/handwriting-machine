@@ -8,7 +8,7 @@ import numpy as np
 from hw.model.strokes import simplify, to_offsets
 from hw.sessions import load_sessions
 
-VOCAB = " !\"#&'()*+,-./0123456789:;?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+VOCAB = " !\"#$%&'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZ[]abcdefghijklmnopqrstuvwxyz"
 TWO_LINES = 1.6  # a sample taller than this (in pitch) covers 2 lines, and its line split is not known
 
 

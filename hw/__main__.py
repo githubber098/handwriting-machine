@@ -246,10 +246,17 @@ def _model_items(stage: str, sessions: Path):
     from hw.model.data import owner_items
     if stage == "finetune":
         return owner_items(sessions)
-    from hw.model.iam import items
-    if not (MODEL / "iam.npz").exists():
-        sys.exit("Error: data/model/iam.npz is missing. Run: uv run python -m hw model prep-iam")
-    return items(MODEL / "iam.npz")
+    from hw.model.brush import items
+    if not (MODEL / "brush.npz").exists():
+        sys.exit("Error: data/model/brush.npz is missing. Run: uv run python -m hw model prep-brush")
+    return items(MODEL / "brush.npz")
+
+
+def cmd_model_prep_brush(a):
+    from hw.model.brush import prep
+    if not a.src.exists():
+        sys.exit(f"Error: {a.src} is missing. Download the BRUSH zip there first (see README).")
+    print(prep(a.src, MODEL / "brush.npz", a.sessions))
 
 
 def cmd_model_train(a):
@@ -351,6 +358,10 @@ def main():
     c.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="auto")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_train)
+    c = md.add_parser("prep-brush", help="turn the BRUSH zip into pretraining items")
+    c.add_argument("--src", type=Path, default=ROOT / "data/brush/brush.zip")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.set_defaults(f=cmd_model_prep_brush)
     c = md.add_parser("speed", help="time training steps on cpu and mps")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_speed)
