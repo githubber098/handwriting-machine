@@ -1,5 +1,5 @@
 // DOM part of the collector. The logic that tests cover is in session.js.
-import { newSession, addPoint, finishSample, toStorage, fromStorage, saveToStore, endsStroke } from "./session.js";
+import { newSession, addPoint, finishSample, toStorage, fromStorage, saveToStore, endsStroke, lostPenDown } from "./session.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("pad"), ctx = canvas.getContext("2d");
@@ -58,15 +58,17 @@ function point(ev) {
   return { pointerType: ev.pointerType, x: ev.clientX - r.left, y: ev.clientY - r.top, timeStamp: ev.timeStamp, pressure };
 }
 
-canvas.addEventListener("pointerdown", (ev) => {
+function startStroke(ev) {
   const t = t0 ?? ev.timeStamp;
   const s = [];
   if (!addPoint(s, point(ev), t, allowMouse)) return;
   t0 = t;
   current = s; strokes.push(s); activeId = ev.pointerId;
-  canvas.setPointerCapture(ev.pointerId);
-});
+  try { canvas.setPointerCapture(ev.pointerId); } catch {}
+}
+canvas.addEventListener("pointerdown", startStroke);
 canvas.addEventListener("pointermove", (ev) => {
+  if (lostPenDown(current, ev, allowMouse)) startStroke(ev);
   if (!current) return;
   const evs = ev.getCoalescedEvents ? ev.getCoalescedEvents() : [ev];
   for (const e of (evs.length ? evs : [ev])) {

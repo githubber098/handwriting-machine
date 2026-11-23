@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert";
-import { newSession, addPoint, finishSample, toStorage, fromStorage, saveToStore, endsStroke } from "./session.js";
+import { newSession, addPoint, finishSample, toStorage, fromStorage, saveToStore, endsStroke, lostPenDown } from "./session.js";
 
 test("ignores non-pen points", () => {
   const s = [];
@@ -35,4 +35,12 @@ test("saveToStore reports a full storage", () => {
 test("only the active pen pointer ends a stroke", () => {
   assert.equal(endsStroke(7, { pointerId: 9 }), false);
   assert.equal(endsStroke(7, { pointerId: 7 }), true);
+});
+
+test("a pen move with the tip down and no stroke means the pen-down was lost", () => {
+  assert.equal(lostPenDown(null, { pointerType: "pen", buttons: 1 }), true);
+  assert.equal(lostPenDown(null, { pointerType: "pen", buttons: 0 }), false); // Pencil hover
+  assert.equal(lostPenDown(null, { pointerType: "touch", buttons: 1 }), false); // palm
+  assert.equal(lostPenDown([], { pointerType: "pen", buttons: 1 }), false); // stroke already open
+  assert.equal(lostPenDown(null, { pointerType: "mouse", buttons: 1 }, true), true);
 });

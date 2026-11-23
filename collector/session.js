@@ -14,6 +14,13 @@ export function addPoint(stroke, ev, t0, allowMouse = false) {
   return true;
 }
 
+// Safari sometimes drops the Pencil's pointerdown while a palm rests on the glass.
+// A pen move with the tip down (buttons bit 1) and no open stroke means that happened.
+export function lostPenDown(current, ev, allowMouse = false) {
+  const pen = ev.pointerType === "pen" || (allowMouse && ev.pointerType === "mouse");
+  return !current && pen && (ev.buttons & 1) === 1;
+}
+
 // A palm lifting off the glass must not end the Pencil stroke.
 export function endsStroke(activeId, ev) {
   return ev.pointerId === activeId;
