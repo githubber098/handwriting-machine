@@ -10,6 +10,7 @@ dependencies = [
     "pillow-heif>=1.8.1",
     "pypdfium2>=5.15.2",
     "regex",
+    "torch>=2.15.0",
 ]
 
 [dependency-groups]
