@@ -52,6 +52,19 @@ uv run python -m hw coverage
 
 The table shows, for each script, how many letters, pairs and triplets you wrote at least 3 times, and the most common ones that are still missing.
 
+## Add notebook pages
+
+1. Scan Roman notebook pages with **Scan Documents** in the Files app on the iPad or iPhone. The scan is a PDF.
+2. Send the PDF to the Mac with AirDrop.
+3. Put the PDF in `data/notebook/inbox/` in this folder.
+4. Run this command. It finds the ruled lines and proposes one box per word:
+
+```bash
+uv run python -m hw notebook import
+```
+
+Use `--script devanagari` or `--script kannada` for pages in those scripts. The command never changes a page that it imported before.
+
 ## Tests
 
 ```bash

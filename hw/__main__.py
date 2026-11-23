@@ -17,6 +17,7 @@ from hw.sessions import SessionError, load_sessions, save_upload
 from hw.units import SCRIPTS
 
 ROOT = Path(__file__).resolve().parent.parent
+NOTEBOOK = ROOT / "data/notebook"
 
 
 def mix(per_script):
@@ -123,6 +124,14 @@ def cmd_serve(a):
     http.server.ThreadingHTTPServer(("0.0.0.0", a.port), handler).serve_forever()
 
 
+def cmd_notebook_import(a):
+    from hw.notebook.labels import import_pages  # OpenCV loads only for notebook commands
+    if not a.inbox.exists():
+        sys.exit(f"Error: {a.inbox} does not exist. Put your scans there first.")
+    names = import_pages(a.inbox, a.out, a.script)
+    print(f"{len(names)} new pages imported: {' '.join(names) or '-'}")
+
+
 def main():
     p = argparse.ArgumentParser(prog="hw")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -134,6 +143,12 @@ def main():
     c = sub.add_parser("serve"); c.add_argument("--port", type=int, default=8000); c.set_defaults(f=cmd_serve)
     for s in sub.choices.values():
         s.add_argument("--corpus", type=Path, default=ROOT / "data/corpus")
+    nb = sub.add_parser("notebook").add_subparsers(dest="ncmd", required=True)
+    c = nb.add_parser("import", help="propose word boxes for new pages in the inbox")
+    c.add_argument("--inbox", type=Path, default=NOTEBOOK / "inbox")
+    c.add_argument("--out", type=Path, default=NOTEBOOK)
+    c.add_argument("--script", choices=SCRIPTS, default="roman")
+    c.set_defaults(f=cmd_notebook_import)
     a = p.parse_args()
     a.f(a)
 

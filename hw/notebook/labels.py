@@ -1,0 +1,86 @@
+"""Label files: the word boxes and strike-out tags of one notebook page (spec 4.2)."""
+import json
+from dataclasses import asdict
+from pathlib import Path
+
+import cv2
+
+from hw.notebook.ink import ink_mask, propose_words
+from hw.notebook.page import PageError, deskew, find_ruled_lines, load_pages
+from hw.units import SCRIPTS
+
+STRIKES = (None, "single", "double", "scribble")
+
+
+class LabelError(ValueError):
+    pass
+
+
+def check_label(data, name: str) -> dict:
+    def bad(msg: str) -> LabelError:
+        return LabelError(f"{name}: {msg}")
+    if not isinstance(data, dict) or data.get("version") != 1:
+        raise bad("not a version 1 label file")
+    if data.get("script") not in SCRIPTS:
+        raise bad(f"unknown script {data.get('script')!r}")
+    if not isinstance(data.get("checked"), bool) or not isinstance(data.get("page"), str):
+        raise bad("checked or page is missing")
+    num = (int, float)
+    if not isinstance(data.get("pitch"), num) or data["pitch"] <= 0:
+        raise bad("pitch is not a positive number")
+    if not isinstance(data.get("ruled_ys"), list) or not all(isinstance(y, num) for y in data["ruled_ys"]):
+        raise bad("ruled_ys is not a list of numbers")
+    if not all(isinstance(data.get(k), int) for k in ("x0", "x1")):
+        raise bad("x0 or x1 is not a whole number")
+    if not isinstance(data.get("words"), list):
+        raise bad("words is not a list")
+    for i, w in enumerate(data["words"]):
+        if not isinstance(w, dict) or not all(isinstance(w.get(k), int) for k in ("x", "y", "w", "h")):
+            raise bad(f"word {i}: x, y, w or h is not a whole number")
+        if w["w"] <= 0 or w["h"] <= 0:
+            raise bad(f"word {i}: w and h must be more than 0")
+        if w.get("strike") not in STRIKES:
+            raise bad(f"word {i}: unknown strike {w.get('strike')!r} (use single, double or scribble)")
+    return data
+
+
+def load_label(path: Path) -> dict:
+    path = Path(path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        raise LabelError(f"{path.name}: cannot read: {e}") from e
+    return check_label(data, path.name)
+
+
+def import_pages(inbox: Path, out: Path, script: str) -> list[str]:
+    """Deskew each new page, propose word boxes, and write the page and its label file.
+
+    A page that already has a label file is skipped, so the owner's corrections stay.
+    """
+    (out / "pages").mkdir(parents=True, exist_ok=True)
+    (out / "labels").mkdir(parents=True, exist_ok=True)
+    done = []
+    for f in sorted(p for p in Path(inbox).iterdir() if not p.name.startswith(".")):
+        try:
+            pages = load_pages(f)
+        except PageError as e:
+            print(f"Skipped: {e}")
+            continue
+        for name, img in pages:
+            label_path = out / "labels" / f"{name}.json"
+            if label_path.exists():
+                continue
+            try:
+                img = deskew(img, find_ruled_lines(img, name).angle)
+                r = find_ruled_lines(img, name)
+            except PageError as e:
+                print(f"Skipped: {e}")
+                continue
+            words = [{**asdict(b), "strike": None} for b in propose_words(ink_mask(img, r), r)]
+            cv2.imwrite(str(out / "pages" / f"{name}.png"), img)
+            label = {"version": 1, "page": f"{name}.png", "script": script, "checked": False,
+                     "pitch": r.pitch, "ruled_ys": r.ys, "x0": r.x0, "x1": r.x1, "words": words}
+            label_path.write_text(json.dumps(label, indent=1), encoding="utf-8")
+            done.append(name)
+    return done
