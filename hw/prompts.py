@@ -67,7 +67,7 @@ def _sentences(text: str, script: Script) -> list[str]:
 
 
 def build_prompts(text: str, script: Script, top_pairs: int = 300, top_triplets: int = 200,
-                  n_words: int = 400, n_sentences: int = 60, seed: int = 0) -> list[Prompt]:
+                  n_words: int | None = None, n_sentences: int | None = None, seed: int = 0) -> list[Prompt]:
     rng = random.Random(seed)
     c = count(text, script)
     out: list[tuple[Kind, str]] = []
@@ -92,8 +92,10 @@ def build_prompts(text: str, script: Script, top_pairs: int = 300, top_triplets:
     # Rare words (names, typos) pack many pairs into few letters, but they feel forced to write.
     seen_words = Counter(words_of(text, script))
     common = sorted(w for w, k in seen_words.items() if k >= MIN_WORD_COUNT)
-    out += [("word", w) for w in _greedy(common, script, target, covered, n_words)]
-    out += [("sentence", s) for s in _greedy(_sentences(text, script), script, target, covered, n_sentences)]
+    out += [("word", w) for w in _greedy(common, script, target, covered, len(common) if n_words is None else n_words)]
+    # None means the whole pool: order_for_coverage picks from it, so a fixed cap only makes the list run out.
+    sentences = _sentences(text, script)
+    out += [("sentence", s) for s in _greedy(sentences, script, target, covered, len(sentences) if n_sentences is None else n_sentences)]
 
     # Ids come from the text, so a new corpus does not give an old id to a different text.
     seen: dict[tuple[str, str], int] = {}

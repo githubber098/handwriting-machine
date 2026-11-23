@@ -92,3 +92,10 @@ def test_rare_words_are_not_word_prompts():
     ps = build_prompts(TEXT + " zqxv", "roman", top_pairs=5, top_triplets=3, n_words=50, n_sentences=0)
     words = {p.text for p in ps if p.kind == "word"}
     assert "zqxv" not in words and "cat" in words
+
+
+def test_default_pool_has_every_common_word():
+    from itertools import islice, product
+    many = ["".join(w) for w in islice(product("abcdefghij", repeat=3), 450)]
+    words = {p.text for p in build_prompts(" ".join(many * 3), "roman") if p.kind == "word"}
+    assert words == set(many)  # the coverage order picks from all of them, so no fixed cap
