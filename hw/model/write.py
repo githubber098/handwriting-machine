@@ -1,0 +1,83 @@
+"""Write a word with model A and draw its pen path (spec 6.1 A).
+
+The drawing is plain: one blue thickness and no notebook adaptation. Plan 4 adds that (spec 6.2-6.3).
+"""
+from pathlib import Path
+
+import cv2
+import numpy as np
+import torch
+
+from hw.model.data import encode
+from hw.sessions import load_sessions
+
+MAX_POINTS_PER_CHAR = 60
+INK = (140, 60, 30)  # BGR blue ballpoint, as in the notebook tests
+LINE = (200, 200, 200)
+# Common words for the check sheet. sheet_words() takes the first 20 that are in no owner prompt.
+SHEET_WORDS = ("garden", "window", "yellow", "quickly", "brother", "market", "silver", "jumping", "frozen",
+               "travel", "pocket", "ladder", "wizard", "honest", "bridge", "candle", "forest", "kitchen",
+               "monkey", "puzzle", "velvet", "basket", "copper", "dinner", "engine", "flavor", "glitter",
+               "harbor", "island", "jacket", "kettle", "lemon", "mirror", "napkin", "orange", "pepper")
+
+
+@torch.no_grad()
+def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None) -> np.ndarray:
+    """(N, 3) offsets [dx, dy, end] in pitch units.
+
+    Bias sampling as in Graves 2013, section 5.4: a higher bias gives a neater, less varied path.
+    Generation stops when the attention window passes the last character, or at the step limit.
+    """
+    ids = torch.from_numpy(encode(text))[None]  # a bad character stops here, before any work
+    device = next(net.parameters()).device
+    ids = ids.to(device)
+    g = torch.Generator().manual_seed(seed) if seed is not None else None
+    net.eval()
+    x, state, out_pts = torch.zeros(1, 3, device=device), None, []
+    for _ in range(MAX_POINTS_PER_CHAR * len(text)):
+        o, state = net.step(x, state, ids, ids != 0)
+        pi = torch.softmax(o.pi_hat[0, 0].cpu() * (1 + bias), -1)
+        j = int(torch.multinomial(pi, 1, generator=g))
+        mx, my = o.mu_x[0, 0, j].item(), o.mu_y[0, 0, j].item()
+        sx, sy = np.exp(o.log_sx[0, 0, j].item() - bias), np.exp(o.log_sy[0, 0, j].item() - bias)
+        r = o.rho[0, 0, j].item()
+        z1, z2 = torch.randn(2, generator=g).tolist()
+        dx, dy = mx + sx * z1, my + sy * (r * z1 + np.sqrt(1 - r * r) * z2)
+        end = float(torch.rand(1, generator=g).item() < o.e[0, 0].item())
+        out_pts.append([dx, dy, end])
+        x = torch.tensor([[dx, dy, end]], dtype=torch.float32, device=device)
+        phi = o.phi[0, 0]
+        if phi[-1] > phi[:-1].max():
+            break
+    off = np.array(out_pts, np.float32)
+    off[:, :2] = off[:, :2] * norm[2:] + norm[:2]
+    off[-1, 2] = 1
+    return off
+
+
+def draw(strokes: list[np.ndarray], pitch_px: int = 52, thick_px: int = 4) -> np.ndarray:
+    """BGR image: the path in blue on white, with the lowest 20% of the path on one grey ruled line."""
+    pts = np.concatenate(strokes) * pitch_px
+    pad = pitch_px
+    x0, y0 = pts.min(0)
+    base = np.percentile(pts[:, 1], 80)
+    w = int(pts[:, 0].max() - x0) + 2 * pad
+    h = int(pts[:, 1].max() - y0) + 2 * pad
+    img = np.full((h, w, 3), 255, np.uint8)
+    shift = np.array([pad - x0, pad - y0])
+    cv2.line(img, (0, int(base + shift[1])), (w, int(base + shift[1])), LINE, 1)
+    for s in strokes:
+        p = np.round(s * pitch_px + shift).astype(np.int32)
+        if len(p) == 1:
+            cv2.circle(img, tuple(int(v) for v in p[0]), max(1, thick_px // 2), INK, -1, cv2.LINE_AA)
+        else:
+            cv2.polylines(img, [p], False, INK, thick_px, cv2.LINE_AA)
+    return img
+
+
+def sheet_words(sessions: Path) -> list[str]:
+    """20 check words that the owner never wrote, so the sheet shows new words."""
+    seen = set()
+    if Path(sessions).exists():
+        seen = {w.lower() for s in load_sessions(sessions) for w in s.text.split()}
+    return [w for w in SHEET_WORDS if w not in seen][:20]

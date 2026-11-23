@@ -277,6 +277,51 @@ def cmd_model_speed(a):
     print(f"Faster device: {pick_device(owner_items(a.sessions), {})}")
 
 
+def _writer(a):
+    from hw.model.train import load_model
+    if not a.ckpt.exists():
+        sys.exit(f"Error: {a.ckpt} is missing. Train model A first (uv run python -m hw model train).")
+    return load_model(a.ckpt)
+
+
+def cmd_write(a):
+    import cv2
+    from hw.model.data import VocabError
+    from hw.model.strokes import from_offsets
+    from hw.model.write import draw, generate
+    net, meta = _writer(a)
+    try:
+        off = generate(net, meta["norm"], a.text, a.bias, a.seed)
+    except VocabError as e:
+        sys.exit(f"Error: {e}")
+    cv2.imwrite(str(a.out), draw(from_offsets(off)))
+    print(f"Saved {a.out}")
+
+
+def cmd_model_sheet(a):
+    import cv2
+    import numpy as np
+    from hw.model.strokes import from_offsets
+    from hw.model.write import MAX_POINTS_PER_CHAR, draw, generate, sheet_words
+    net, meta = _writer(a)
+    tiles, limit = [], 0
+    for word in sheet_words(a.sessions):
+        row = []
+        for seed in range(3):
+            off = generate(net, meta["norm"], word, a.bias, seed)
+            limit += len(off) >= MAX_POINTS_PER_CHAR * len(word)
+            img = draw(from_offsets(off))
+            k = min(340 / img.shape[1], 110 / img.shape[0])
+            tile = np.full((140, 360, 3), 255, np.uint8)
+            small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+            tile[5:5 + small.shape[0], 10:10 + small.shape[1]] = small
+            cv2.putText(tile, word, (10, 135), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (90, 90, 90), 1, cv2.LINE_AA)
+            row.append(tile)
+        tiles.append(np.hstack(row))
+    cv2.imwrite(str(a.out), np.vstack(tiles))
+    print(f"Saved {a.out}. {limit} of {3 * len(tiles)} tries stopped at the step limit (0 is correct).")
+
+
 def main():
     p = argparse.ArgumentParser(prog="hw")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -309,6 +354,16 @@ def main():
     c = md.add_parser("speed", help="time training steps on cpu and mps")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_speed)
+    c = md.add_parser("sheet", help="write 20 new words 3 times each, for a check by eye")
+    c.add_argument("--out", type=Path, default=MODEL / "sheet.png")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.set_defaults(f=cmd_model_sheet)
+    c = sub.add_parser("write", help="write one word with model A as a PNG")
+    c.add_argument("text"); c.add_argument("--out", type=Path, default=Path("word.png"))
+    c.add_argument("--seed", type=int); c.set_defaults(f=cmd_write)
+    for c in (md.choices["sheet"], sub.choices["write"]):
+        c.add_argument("--bias", type=float, default=1.0, help="higher is neater and less varied")
+        c.add_argument("--ckpt", type=Path, default=MODEL / "finetune.best.ckpt")
     c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")
     c.add_argument("--port", type=int, default=8001); c.set_defaults(f=cmd_label)
     c.add_argument("--data", type=Path, default=NOTEBOOK)
