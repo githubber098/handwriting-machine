@@ -54,7 +54,7 @@ def line_y(i: int, pitch: int = 60, top: int = 80) -> int:
     return top + i * pitch
 
 
-def realistic(line_color=None, ink=INK, margin=False, gray=False, noise=0.0, dotted=False):
+def realistic(line_color=None, ink=INK, margin=False, gray=False, noise=0.0, dotted=False, lean=0.0):
     """A page closer to a real scan: anti-aliased text, other line and ink colors, noise.
 
     Returns (BGR page, bool truth mask of the ink). It has 6 text lines of 4 words each.
@@ -65,7 +65,8 @@ def realistic(line_color=None, ink=INK, margin=False, gray=False, noise=0.0, dot
     if dotted:
         img[:, ::7] = 255  # a gap in every ruled line each 7 px
     if margin:
-        cv2.line(img, (80, 0), (80, img.shape[0]), (60, 60, 210), 2)  # red margin line
+        d = int(round(np.tan(np.radians(lean)) * img.shape[0] / 2))  # a photo can lean the line; x is 80 at mid-height
+        cv2.line(img, (80 - d, 0), (80 + d, img.shape[0]), (60, 60, 210), 2)  # red margin line
     t = np.zeros(img.shape[:2], np.uint8)
     for line in range(1, 7):
         for k in range(4):

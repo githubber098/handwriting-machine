@@ -26,8 +26,9 @@ def test_real_page_kinds(case):
     assert len(propose_words(m, r)) == 24
 
 
-def test_red_margin_line_is_not_a_word_and_sets_the_margin():
-    img, _ = synth.realistic(margin=True)
+@pytest.mark.parametrize("lean", [0.0, 2.0, -2.0])
+def test_red_margin_line_is_not_a_word_and_sets_the_margin(lean):
+    img, _ = synth.realistic(margin=True, lean=lean)
     r = find_ruled_lines(img, "margin")
     boxes = propose_words(ink_mask(img, r), r)
     assert len(boxes) == 24 and max(b.h for b in boxes) < 1.5 * r.pitch

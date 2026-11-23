@@ -119,11 +119,6 @@ def _long_rows(mask: np.ndarray, length: int | None = None) -> np.ndarray:
     return cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
 
 
-def _long_cols(mask: np.ndarray) -> np.ndarray:
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, max(3, mask.shape[0] // 4)))
-    return cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
-
-
 def _rotate(image: np.ndarray, angle: float, border) -> np.ndarray:
     h, w = image.shape[:2]
     m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, 1.0)
@@ -250,9 +245,33 @@ def find_ruled_lines(image: np.ndarray, name: str) -> RuledLines:
     ys = [float(np.polyval(c, xmid)) for c in lines]
     slope = float(np.median([np.polyval(np.polyder(c), xmid) for c in lines]))
     angle = -float(np.degrees(np.arctan(slope)))  # rows grow downward, so a counterclockwise turn has a negative slope
-    # A long vertical line in the left part of the page is the margin line: words start after it.
-    cols = np.flatnonzero((_long_cols(_dark(image)) > 127).any(axis=0))
-    cols = cols[(cols < x0 + 0.4 * (x1 - x0)) & (cols > x0 - 1)]
-    if len(cols):
-        x0 = int(np.median(cols[cols >= cols.max() - 6]))  # the center of the right-most such line
+    x0 = _margin(image, float(pitch), x0, x1) or x0
     return RuledLines(ys, float(np.median(np.diff(ys))), angle, int(x0), int(x1))
+
+
+def _margin(image: np.ndarray, pitch: float, x0: int, x1: int) -> int | None:
+    """x of the margin line at mid-height, or None. Words start after it.
+
+    The margin is a long, near-vertical dark line in the left 40% of the page. A photo can
+    lean it a few degrees, so the dark pixels are counted along slanted columns too.
+    """
+    h, w = image.shape[:2]
+    m = cv2.morphologyEx(_dark(image), cv2.MORPH_OPEN, np.ones((int(1.5 * pitch), 1), np.uint8)) > 127
+    m[:, int(x0 + 0.4 * (x1 - x0)):] = False
+    yy, xx = np.nonzero(m)
+    if not len(xx):
+        return None
+    score = np.zeros(3 * w)
+    for a in np.arange(-4, 4.01, 0.25):  # degrees
+        pos = np.round(xx - (yy - h / 2) * np.tan(np.radians(a))).astype(int) + w
+        # Dark pixels in a 7 px band per page height: about 1 per px of line width for a full line.
+        band = np.convolve(np.bincount(pos, minlength=3 * w), np.ones(7), "same") / h
+        score = np.maximum(score, band)
+    score = score[w:2 * w]
+    # Lines near the photo edge are the page edge, not a margin.
+    peaks = [x for x in range(max(int(pitch), x0), w - 3) if score[x] >= 0.4 and score[x] == score[x - 3:x + 4].max()]
+    if not peaks:
+        return None
+    strong = [x for x in peaks if score[x] >= 0.5 * max(score[x] for x in peaks)]
+    # shortcut: one x at mid-height; a leaning margin moves by up to about 0.5 pitch at the top and bottom.
+    return strong[-1]  # the right-most line of a double margin
