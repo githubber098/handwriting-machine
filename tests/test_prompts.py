@@ -8,7 +8,8 @@ TEXT = "the cat sat on the mat. the hat is on the cat. " * 20
 def test_kinds_and_ids():
     ps = build_prompts(TEXT, "roman", top_pairs=5, top_triplets=3, n_words=4, n_sentences=2)
     kinds = [p.kind for p in ps]
-    assert {"unit", "number", "pair", "triplet", "word", "sentence"} <= set(kinds)
+    assert {"unit", "number", "pair", "word", "sentence"} <= set(kinds)
+    assert "triplet" not in kinds  # owner's decision: real words carry the triplets
     assert "free" not in kinds  # free text has no transcript, so no model can learn from it
     assert len({p.id for p in ps}) == len(ps)
 
@@ -85,3 +86,9 @@ def test_order_drops_prompts_that_add_nothing():
     from hw.prompts import order_for_coverage
     out = order_for_coverage([_p("x"), _p("y"), _p("ab")], _targets(("a",)), Counter())
     assert [p.text for p in out] == ["ab"]
+
+
+def test_rare_words_are_not_word_prompts():
+    ps = build_prompts(TEXT + " zqxv", "roman", top_pairs=5, top_triplets=3, n_words=50, n_sentences=0)
+    words = {p.text for p in ps if p.kind == "word"}
+    assert "zqxv" not in words and "cat" in words

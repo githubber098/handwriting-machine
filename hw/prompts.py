@@ -17,6 +17,7 @@ from hw.units import Script, units
 Kind = Literal["unit", "pair", "triplet", "word", "sentence", "number"]
 NATIVE_DIGITS = {"devanagari": "०१२३४५६७८९", "kannada": "೦೧೨೩೪೫೬೭೮೯"}
 MIN_UNIT_COUNT = 5
+MIN_WORD_COUNT = 3
 
 
 @dataclass
@@ -84,10 +85,14 @@ def build_prompts(text: str, script: Script, top_pairs: int = 300, top_triplets:
 
     pairs = [g for g, _ in c[2].most_common(top_pairs)]
     triplets = [g for g, _ in c[3].most_common(top_triplets)]
-    out += [("pair", "".join(g)) for g in pairs] + [("triplet", "".join(g)) for g in triplets]
+    # No triplet prompts (owner's decision, 2026-11-23): alone they feel forced, and real words carry them.
+    out += [("pair", "".join(g)) for g in pairs]
 
     target, covered = set(pairs) | set(triplets), set()
-    out += [("word", w) for w in _greedy(sorted(set(words_of(text, script))), script, target, covered, n_words)]
+    # Rare words (names, typos) pack many pairs into few letters, but they feel forced to write.
+    seen_words = Counter(words_of(text, script))
+    common = sorted(w for w, k in seen_words.items() if k >= MIN_WORD_COUNT)
+    out += [("word", w) for w in _greedy(common, script, target, covered, n_words)]
     out += [("sentence", s) for s in _greedy(_sentences(text, script), script, target, covered, n_sentences)]
 
     # Ids come from the text, so a new corpus does not give an old id to a different text.
