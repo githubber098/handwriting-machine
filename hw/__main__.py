@@ -40,7 +40,7 @@ def cmd_corpus(a):
         print(f"{s}: {len(text):,} characters")
 
 
-def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts) -> int:
+def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need: int = 3) -> int:
     """Write the prompt list, best new coverage per unit first, counted against the samples already written."""
     texts = {s: (corpus / f"{s}.txt").read_text(encoding="utf-8") for s in scripts}
     candidates = mix([build_prompts(texts[s], s) for s in scripts])
@@ -52,14 +52,14 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts) -> in
         counts = count(texts[s], s)
         targets |= {(s, n, g) for n, k in DEFAULT_TOP.items() for g, _ in counts[n].most_common(k)}
         have.update({(s, n, g): v for n, c in written(samples, s).items() for g, v in c.items()})
-    out = order_for_coverage(candidates, targets, have)
+    out = order_for_coverage(candidates, targets, have, need)
     write_prompts(out, out_path)
     return len(out)
 
 
 def cmd_prompts(a):
     try:
-        n = rebuild_prompts(a.corpus, a.sessions, a.out, a.scripts)
+        n = rebuild_prompts(a.corpus, a.sessions, a.out, a.scripts, a.need)
     except SessionError as e:
         sys.exit(f"Error: {e}")
     print(f"{n} prompts written to {a.out}, best new coverage first")
@@ -103,6 +103,7 @@ class Handler(NoStoreHandler):
     sessions = ROOT / "data/sessions"
     corpus = ROOT / "data/corpus"
     prompts_out = ROOT / "collector/prompts.json"
+    need = 3  # samples wanted per letter, pair and triplet; set by serve --need
 
     def do_POST(self):
         if self.path != "/upload":
@@ -119,7 +120,7 @@ class Handler(NoStoreHandler):
             # New samples change what is missing, so put the most useful prompts first again.
             try:
                 scripts = sorted({p["script"] for p in json.loads(self.prompts_out.read_text(encoding="utf-8"))})
-                rebuild_prompts(self.corpus, self.sessions, self.prompts_out, scripts)
+                rebuild_prompts(self.corpus, self.sessions, self.prompts_out, scripts, self.need)
                 print("Prompt list reordered")
             except (OSError, ValueError) as e:  # the session is saved, so only the order stays old
                 print(f"Prompt list not reordered: {e}")
@@ -227,6 +228,7 @@ def cmd_serve(a):
     name = subprocess.run(["scutil", "--get", "LocalHostName"], capture_output=True, text=True).stdout.strip()
     print(f"Open this address in iPad Safari: http://{name or '<your Mac name>'}.local:{a.port}")
     print("Press Ctrl+C to stop.")
+    Handler.need = a.need
     handler = functools.partial(Handler, directory=str(ROOT / "collector"))
     http.server.ThreadingHTTPServer(("0.0.0.0", a.port), handler).serve_forever()
 
@@ -248,6 +250,8 @@ def main():
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c = sub.add_parser("coverage"); c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions"); c.set_defaults(f=cmd_coverage)
     c = sub.add_parser("serve"); c.add_argument("--port", type=int, default=8000); c.set_defaults(f=cmd_serve)
+    for name in ("prompts", "serve"):
+        sub.choices[name].add_argument("--need", type=int, default=3, help="samples wanted per letter, pair and triplet")
     for s in sub.choices.values():
         s.add_argument("--corpus", type=Path, default=ROOT / "data/corpus")
     nb = sub.add_parser("notebook").add_subparsers(dest="ncmd", required=True)
