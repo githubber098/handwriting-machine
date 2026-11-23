@@ -43,7 +43,8 @@ def page_stats(page: np.ndarray, label: dict) -> dict[str, list[float]]:
         words.sort(key=lambda w: (w[0], w[1]))
         # A struck-out word still takes space on the line, so it counts for gaps and margins.
         out["gap"] += [(b[0] - a[1]) / p for a, b in zip(words, words[1:])]
-        out["left_margin"].append((words[0][0] - ruled.x0) / p)
+        if ruled.x0 >= p:  # else no margin line was found (hw.notebook.page._margin), and x0 is the page edge
+            out["left_margin"].append((words[0][0] - ruled.x0) / p)
         # The end space is a line-break sample only when the next line's first word would not have
         # fit there. A point or paragraph that ends early, or the last line, says nothing about wraps.
         nxt = lines.get(line + 1)

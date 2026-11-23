@@ -7,11 +7,12 @@ INK = (140, 60, 30)  # BGR of blue ballpoint ink: the owner writes only in blue
 
 
 def word(n_letters: int = 3, core: int = 24, asc: int = 0, desc: int = 0, thick: int = 4,
-         slant: float = 0.0, letter_w: int = 14, letter_gap: int = 6) -> tuple[np.ndarray, int]:
+         slant: float = 0.0, letter_w: int = 14, letter_gap: int = 6, joiner: bool = False) -> tuple[np.ndarray, int]:
     """A word of vertical strokes. Returns (bool ink image, baseline row).
 
     Each letter is two vertical strokes of height `core`. The first letter has an ascender of
     `asc` px, the last a descender of `desc` px. `slant` (degrees) leans the strokes right.
+    `joiner` adds a cursive joining stroke along the baseline.
     """
     pad = thick + 2
     h = asc + core + desc + 2 * pad
@@ -26,6 +27,8 @@ def word(n_letters: int = 3, core: int = 24, asc: int = 0, desc: int = 0, thick:
             bot = base + (desc if i == n_letters - 1 and sx == x + letter_w else 0)
             dx = lambda y: int(round((base - y) * shear))
             cv2.line(img, (sx + dx(top), top), (sx + dx(bot), bot), 255, thick)
+    if joiner:
+        cv2.line(img, (pad, base), (pad + n_letters * (letter_w + letter_gap) - letter_gap, base), 255, thick)
     return img > 0, base
 
 

@@ -69,3 +69,10 @@ def test_line_end_counts_only_for_real_wraps(tmp_path):
     s = page_stats(page, label)
     assert len(s["right_end"]) == 1  # only line 3; line 2 ended early and line 4 has no next line
     assert s["right_end"][0] < (wide.shape[1] + 30) / PITCH
+
+
+def test_left_margin_only_from_a_margin_line(tmp_path):
+    # x0 near the page edge means no margin line was found: the edge says nothing about the writer.
+    _, page, label = _imported(tmp_path, words=_line_of_words())
+    assert page_stats(page, {**label, "x0": 10})["left_margin"] == []
+    assert page_stats(page, {**label, "x0": 70})["left_margin"] == pytest.approx([0.5], abs=0.1)
