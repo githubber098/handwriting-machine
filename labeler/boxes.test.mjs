@@ -1,0 +1,37 @@
+import test from "node:test"; import assert from "node:assert";
+import { hit, merge, split, remove, add, setStrike, nextOnLine } from "./boxes.js";
+
+const A = { x: 0, y: 0, w: 10, h: 10, strike: null };
+const B = { x: 20, y: 2, w: 10, h: 10, strike: "single" };
+const C = { x: 0, y: 50, w: 10, h: 10, strike: null };
+
+test("merge covers both boxes", () => {
+  const out = merge([A, B, C], 0, 1);
+  assert.deepEqual(out, [{ x: 0, y: 0, w: 30, h: 12, strike: null }, C]);
+});
+
+test("split at x gives two boxes", () => {
+  assert.deepEqual(split([A], 0, 4), [{ x: 0, y: 0, w: 4, h: 10, strike: null }, { x: 4, y: 0, w: 6, h: 10, strike: null }]);
+  assert.deepEqual(split([A], 0, 0), [A]); // not inside the box
+});
+
+test("setStrike rejects unknown kind", () => {
+  assert.equal(setStrike([A], 0, "double")[0].strike, "double");
+  assert.throws(() => setStrike([A], 0, "wavy"));
+});
+
+test("hit finds the box under the point", () => {
+  assert.equal(hit([A, B], 25, 5), 1);
+  assert.equal(hit([A, B], 15, 5), -1);
+});
+
+test("add makes a positive box and remove takes it out", () => {
+  const out = add([A], { x: 30, y: 30, w: -10, h: -5 });
+  assert.deepEqual(out[1], { x: 20, y: 25, w: 10, h: 5, strike: null });
+  assert.deepEqual(remove(out, 0), [out[1]]);
+});
+
+test("nextOnLine finds the nearest box to the right on the same line", () => {
+  assert.equal(nextOnLine([B, A, C], 1), 0);
+  assert.equal(nextOnLine([A, B, C], 1), -1);
+});

@@ -3,8 +3,10 @@ import argparse
 import functools
 import http.server
 import json
+import re
 import subprocess
 import sys
+import urllib.parse
 from collections import Counter
 from itertools import chain, zip_longest
 from pathlib import Path
@@ -80,16 +82,26 @@ def cmd_coverage(a):
             print(f"  {name:8} {r['covered']:>8} {r['total']:>6} {pct:>4.0f}%  {miss}")
 
 
-class Handler(http.server.SimpleHTTPRequestHandler):
+class NoStoreHandler(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):
+        # The browser must not keep an old prompts.json, label or app.js after a change.
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def send_json(self, data):
+        body = json.dumps(data).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class Handler(NoStoreHandler):
     """Serves the page, and takes POST /upload from the Send to Mac button."""
     sessions = ROOT / "data/sessions"
     corpus = ROOT / "data/corpus"
     prompts_out = ROOT / "collector/prompts.json"
-
-    def end_headers(self):
-        # Safari must not keep an old prompts.json or app.js after a change.
-        self.send_header("Cache-Control", "no-store")
-        super().end_headers()
 
     def do_POST(self):
         if self.path != "/upload":
@@ -113,6 +125,66 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+
+class LabelHandler(NoStoreHandler):
+    """Serves the labeler page, the notebook page images, and the label files."""
+    data = NOTEBOOK
+    NAME = re.compile(r"[A-Za-z0-9._-]+")
+
+    def _name(self, prefix: str, suffix: str = ""):
+        name = urllib.parse.unquote(self.path[len(prefix):])
+        name = name[: -len(suffix)] if suffix and name.endswith(suffix) else name
+        # The name becomes part of a file path, so allow no slashes and no "..".
+        return name if self.NAME.fullmatch(name) and ".." not in name else None
+
+    def do_GET(self):
+        if self.path == "/api/pages":
+            from hw.notebook.labels import LabelError, load_label
+            out = []
+            for f in sorted((self.data / "labels").glob("*.json")):
+                try:
+                    out.append({"name": f.stem, "checked": load_label(f)["checked"]})
+                except LabelError:
+                    out.append({"name": f.stem, "checked": False})
+            return self.send_json(out)
+        for prefix, folder, suffix in (("/api/labels/", "labels", ".json"), ("/pages/", "pages", ".png")):
+            if self.path.startswith(prefix):
+                name = self._name(prefix, suffix if prefix == "/pages/" else "")
+                path = self.data / folder / f"{name}{suffix}" if name else None
+                if not path or not path.exists():
+                    return self.send_error(404)
+                body = path.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json" if suffix == ".json" else "image/png")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
+        return super().do_GET()
+
+    def do_POST(self):
+        from hw.notebook.labels import LabelError, check_label
+        name = self._name("/api/labels/") if self.path.startswith("/api/labels/") else None
+        if not name:
+            return self.send_error(404)
+        n = int(self.headers.get("Content-Length") or 0)
+        if not 0 < n <= 10_000_000:
+            return self.send_error(413)
+        try:
+            data = check_label(json.loads(self.rfile.read(n)), f"{name}.json")
+        except (ValueError, LabelError) as e:
+            return self.send_error(400, str(e))
+        (self.data / "labels" / f"{name}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+        self.send_json({"saved": name})
+
+
+def cmd_label(a):
+    LabelHandler.data = a.data
+    print(f"Open this address in a browser on this Mac: http://127.0.0.1:{a.port}")
+    print("Press Ctrl+C to stop.")
+    handler = functools.partial(LabelHandler, directory=str(ROOT / "labeler"))
+    http.server.ThreadingHTTPServer(("127.0.0.1", a.port), handler).serve_forever()
 
 
 def cmd_serve(a):
@@ -149,6 +221,9 @@ def main():
     c.add_argument("--out", type=Path, default=NOTEBOOK)
     c.add_argument("--script", choices=SCRIPTS, default="roman")
     c.set_defaults(f=cmd_notebook_import)
+    c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")
+    c.add_argument("--port", type=int, default=8001); c.set_defaults(f=cmd_label)
+    c.add_argument("--data", type=Path, default=NOTEBOOK)
     a = p.parse_args()
     a.f(a)
 

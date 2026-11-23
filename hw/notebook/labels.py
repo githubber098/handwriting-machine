@@ -1,5 +1,6 @@
 """Label files: the word boxes and strike-out tags of one notebook page (spec 4.2)."""
 import json
+import re
 from dataclasses import asdict
 from pathlib import Path
 
@@ -68,6 +69,7 @@ def import_pages(inbox: Path, out: Path, script: str) -> list[str]:
             print(f"Skipped: {e}")
             continue
         for name, img in pages:
+            name = re.sub(r"[^A-Za-z0-9._-]+", "-", name)  # the labeler allows only these in a page name
             label_path = out / "labels" / f"{name}.json"
             if label_path.exists():
                 continue

@@ -1,0 +1,59 @@
+// Pure word-box edits for the labeler. No DOM here, so Node can test it.
+// Each function returns a new array and does not change its input.
+
+export const STRIKES = [null, "single", "double", "scribble"];
+
+const right = (b) => b.x + b.w;
+const bottom = (b) => b.y + b.h;
+
+export function hit(words, x, y) {
+  for (let i = words.length - 1; i >= 0; i--) {
+    const b = words[i];
+    if (x >= b.x && x <= right(b) && y >= b.y && y <= bottom(b)) return i;
+  }
+  return -1;
+}
+
+export function merge(words, i, j) {
+  const [a, b] = [words[i], words[j]];
+  const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
+  const box = { x, y, w: Math.max(right(a), right(b)) - x, h: Math.max(bottom(a), bottom(b)) - y, strike: a.strike };
+  const out = words.filter((_, k) => k !== i && k !== j);
+  out.splice(Math.min(i, j), 0, box);
+  return out;
+}
+
+export function split(words, i, x) {
+  const b = words[i];
+  x = Math.round(x);
+  if (x <= b.x || x >= right(b)) return words;
+  const out = [...words];
+  out.splice(i, 1, { ...b, w: x - b.x }, { ...b, x, w: right(b) - x });
+  return out;
+}
+
+export function remove(words, i) {
+  return words.filter((_, k) => k !== i);
+}
+
+// A box drawn by a drag can have a negative width or height.
+export function add(words, box) {
+  const x = Math.round(Math.min(box.x, box.x + box.w)), y = Math.round(Math.min(box.y, box.y + box.h));
+  return [...words, { x, y, w: Math.round(Math.abs(box.w)), h: Math.round(Math.abs(box.h)), strike: null }];
+}
+
+export function setStrike(words, i, kind) {
+  if (!STRIKES.includes(kind)) throw new Error(`unknown strike ${kind}`);
+  return words.map((b, k) => (k === i ? { ...b, strike: kind } : b));
+}
+
+// The nearest box to the right that shares some rows with box i, or -1.
+export function nextOnLine(words, i) {
+  const a = words[i];
+  let best = -1;
+  words.forEach((b, k) => {
+    const sameLine = b.y < bottom(a) && bottom(b) > a.y;
+    if (k !== i && sameLine && b.x > a.x && (best < 0 || b.x < words[best].x)) best = k;
+  });
+  return best;
+}

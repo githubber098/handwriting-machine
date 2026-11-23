@@ -65,6 +65,18 @@ uv run python -m hw notebook import
 
 Use `--script devanagari` or `--script kannada` for pages in those scripts. The command never changes a page that it imported before.
 
+## Correct the word boxes
+
+1. Run this command, then open `http://127.0.0.1:8001` in a browser on the Mac:
+
+```bash
+uv run python -m hw label
+```
+
+2. Correct the boxes so that each box holds one word. The keys are on the page.
+3. Tag each struck-out word: **1** single line, **2** double line, **3** scribble.
+4. Set the script, tick **Page checked**, and press **Save**. Only checked pages go into the statistics.
+
 ## Tests
 
 ```bash

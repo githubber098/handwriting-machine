@@ -54,3 +54,10 @@ def test_bad_strike_value_names_word(tmp_path):
     path.write_text(json.dumps(data))
     with pytest.raises(LabelError, match="word 0"):
         load_label(path)
+
+
+def test_import_makes_safe_page_names(tmp_path):
+    inbox = tmp_path / "inbox"
+    inbox.mkdir()
+    cv2.imwrite(str(inbox / "Scanned Document.png"), _page4())
+    assert import_pages(inbox, tmp_path / "nb", "roman") == ["Scanned-Document"]

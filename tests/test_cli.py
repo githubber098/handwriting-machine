@@ -79,3 +79,39 @@ def test_prompts_leave_out_prompts_already_written(tmp_path):
                         "--corpus", str(corpus), "--sessions", str(sessions)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert done.id not in {p["id"] for p in json.loads(out.read_text(encoding="utf-8"))}
+
+
+def test_label_server_saves_and_rejects(tmp_path, monkeypatch):
+    import functools
+    import http.server
+    import json
+    import threading
+    import urllib.error
+    import urllib.request
+    from hw.__main__ import ROOT, LabelHandler
+    (tmp_path / "labels").mkdir()
+    label = {"version": 1, "page": "x.png", "script": "roman", "checked": False, "pitch": 60.0,
+             "ruled_ys": [80.0, 140.0], "x0": 30, "x1": 870, "words": [{"x": 1, "y": 2, "w": 3, "h": 4, "strike": None}]}
+    (tmp_path / "labels" / "x.json").write_text(json.dumps(label))
+    monkeypatch.setattr(LabelHandler, "data", tmp_path)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(LabelHandler, directory=str(ROOT / "labeler")))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+    def post(body):
+        return urllib.request.urlopen(urllib.request.Request(f"{base}/api/labels/x", data=json.dumps(body).encode()))
+
+    def status(fn):
+        try:
+            return fn().status
+        except urllib.error.HTTPError as e:
+            return e.code
+    try:
+        assert json.loads(urllib.request.urlopen(f"{base}/api/pages").read()) == [{"name": "x", "checked": False}]
+        assert status(lambda: post({**label, "checked": True})) == 200
+        assert json.loads((tmp_path / "labels" / "x.json").read_text())["checked"] is True
+        bad = {**label, "words": [{**label["words"][0], "strike": "wavy"}]}
+        assert status(lambda: post(bad)) == 400
+        assert status(lambda: urllib.request.urlopen(f"{base}/api/labels/..%2Fx")) in (400, 404)
+    finally:
+        srv.shutdown()
