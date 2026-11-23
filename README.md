@@ -21,7 +21,7 @@ uv run python -m hw corpus
 
 ```bash
 uv run python -m hw prompts --scripts roman   # Roman only for now. Remove --scripts for all three scripts.
-# The list puts the most new coverage per letter first, counted against data/sessions/.
+# The list holds only prompts you have not written that add a missing piece, most new coverage per letter first.
 # Send to Mac redoes this order after each send.
 ```
 

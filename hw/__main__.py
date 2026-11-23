@@ -41,6 +41,8 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts) -> in
     texts = {s: (corpus / f"{s}.txt").read_text(encoding="utf-8") for s in scripts}
     candidates = mix([build_prompts(texts[s], s) for s in scripts])
     samples = load_sessions(sessions) if sessions.exists() else []
+    done = {x.prompt_id for x in samples}
+    candidates = [p for p in candidates if p.id not in done]
     targets, have = set(), Counter()
     for s in scripts:
         counts = count(texts[s], s)

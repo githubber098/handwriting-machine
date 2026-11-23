@@ -62,3 +62,20 @@ def test_prompts_for_one_script_only(tmp_path):
                         "--corpus", str(tmp_path)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     assert {p["script"] for p in json.loads(out.read_text(encoding="utf-8"))} == {"roman"}
+
+
+def test_prompts_leave_out_prompts_already_written(tmp_path):
+    import json
+    from hw.prompts import build_prompts
+    corpus, sessions = tmp_path / "corpus", tmp_path / "sessions"
+    corpus.mkdir(); sessions.mkdir()
+    text = "the cat sat on the mat. " * 20
+    (corpus / "roman.txt").write_text(text, encoding="utf-8")
+    done = next(p for p in build_prompts(text, "roman") if p.kind == "word")
+    sample = {"prompt_id": done.id, "text": done.text, "script": "roman", "kind": "word", "strokes": [[{"x": 0, "y": 0, "t": 0}]]}
+    (sessions / "hw-session-a.json").write_text(json.dumps({"version": 1, "session_id": "a", "samples": [sample]}), encoding="utf-8")
+    out = tmp_path / "prompts.json"
+    r = subprocess.run([sys.executable, "-m", "hw", "prompts", "--scripts", "roman", "--out", str(out),
+                        "--corpus", str(corpus), "--sessions", str(sessions)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert done.id not in {p["id"] for p in json.loads(out.read_text(encoding="utf-8"))}

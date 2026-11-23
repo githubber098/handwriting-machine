@@ -62,8 +62,8 @@ def _targets(*grams):
 def test_order_puts_most_new_coverage_per_letter_first():
     from hw.prompts import order_for_coverage
     t = _targets(("a",), ("b",), ("a", "b"))
-    out = order_for_coverage([_p("zz"), _p("ab")], t, Counter())
-    assert [p.text for p in out] == ["ab", "zz"]
+    out = order_for_coverage([_p("ab"), _p("bab")], t, Counter())
+    assert [p.text for p in out][0] == "ab"
 
 
 def test_order_skips_targets_already_written_enough():
@@ -71,17 +71,17 @@ def test_order_skips_targets_already_written_enough():
     t = _targets(("a",), ("b",), ("a", "b"), ("c",))
     have = Counter({g: 3 for g in _targets(("a",), ("b",), ("a", "b"))})
     out = order_for_coverage([_p("ab"), _p("c")], t, have)
-    assert [p.text for p in out] == ["c", "ab"]
+    assert [p.text for p in out] == ["c"]
 
 
 def test_order_updates_after_each_pick():
     from hw.prompts import order_for_coverage
     t = _targets(("a",), ("b",), ("a", "b"), ("c",), ("d",), ("c", "d"))
     out = order_for_coverage([_p("ab"), _p("ab", "pair"), _p("cd")], t, Counter(), need=1)
-    assert [p.text for p in out] == ["ab", "cd", "ab"]
+    assert [p.text for p in out] == ["ab", "cd"]  # the second "ab" adds nothing once the first is written
 
 
-def test_order_keeps_zero_gain_prompts_in_old_order_at_end():
+def test_order_drops_prompts_that_add_nothing():
     from hw.prompts import order_for_coverage
     out = order_for_coverage([_p("x"), _p("y"), _p("ab")], _targets(("a",)), Counter())
-    assert [p.text for p in out] == ["ab", "x", "y"]
+    assert [p.text for p in out] == ["ab"]

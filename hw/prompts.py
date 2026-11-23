@@ -114,7 +114,7 @@ def order_for_coverage(prompts: list[Prompt], targets: set, have: Counter, need:
     """Lazy greedy: next comes the prompt that adds the most missing target instances per unit written.
 
     targets and have use (script, n, gram) keys. A target is missing until it has `need` instances.
-    Prompts that add nothing keep their old order at the end.
+    Prompts that add nothing are left out, so the list holds only the work that is left.
     """
     have = Counter(have)
     info = []
@@ -128,16 +128,15 @@ def order_for_coverage(prompts: list[Prompt], targets: set, have: Counter, need:
 
     heap = [(-gain(i), i) for i in range(len(prompts))]
     heapq.heapify(heap)
-    picked, rest = [], []
+    picked = []
     while heap:
         _, i = heapq.heappop(heap)
         g = gain(i)
         if g <= 0:
-            rest.append(i)
             continue
         if heap and g < -heap[0][0]:
             heapq.heappush(heap, (-g, i))  # the gain went down, so put it back
             continue
         picked.append(i)
         have.update(info[i][0])
-    return [prompts[i] for i in picked + sorted(rest)]
+    return [prompts[i] for i in picked]
