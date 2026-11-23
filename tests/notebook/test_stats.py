@@ -55,3 +55,17 @@ def test_stats_skip_unchecked_pages(tmp_path):
     assert set(script_stats(out / "labels", out / "pages")) == {"roman"}
     (tmp_path / "empty").mkdir()
     assert script_stats(tmp_path / "empty", out / "pages") == {}
+
+
+def test_line_end_counts_only_for_real_wraps(tmp_path):
+    # Line 2 ends early (a point ends there): the next line's first word would have fit, so it is left out.
+    # Line 3 is full: the next line's first word would not fit, so its end space is a real wrap.
+    ink, base = synth.word()
+    wide, wbase = synth.word(n_letters=12)
+    words = [(2, 100, ink, base, 0),                              # short line: a point that ends early
+             (3, 100, wide, wbase, 0), (3, 400, wide, wbase, 0),  # a full line
+             (4, 100, wide, wbase, 0)]                            # first word of line 4 is wide
+    _, page, label = _imported(tmp_path, words=words)
+    s = page_stats(page, label)
+    assert len(s["right_end"]) == 1  # only line 3; line 2 ended early and line 4 has no next line
+    assert s["right_end"][0] < (wide.shape[1] + 30) / PITCH

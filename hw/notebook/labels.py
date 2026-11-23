@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 
 from hw.notebook.ink import ink_mask, propose_words
-from hw.notebook.page import PageError, deskew, find_ruled_lines, has_color, load_pages
+from hw.notebook.page import PageError, find_ruled_lines, flatten, has_color, load_pages
 from hw.units import SCRIPTS
 
 STRIKES = (None, "single", "double", "scribble")
@@ -83,7 +83,7 @@ def _import_one(name: str, img, out: Path, script: str) -> str | None:
         print(f"Skipped: {name}: the scan has no color, so blue ink cannot be found. Scan it again in Color.")
         return None
     try:
-        img = deskew(img, find_ruled_lines(img, name).angle)
+        img = flatten(img, name)  # photos curl and tilt; this makes every ruled line straight
         r = find_ruled_lines(img, name)
     except PageError as e:  # one bad page; the other pages continue
         print(f"Skipped: {e}")

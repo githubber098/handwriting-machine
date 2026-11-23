@@ -44,3 +44,28 @@ def test_word_on_second_line_is_separate():
     boxes = propose_words(ink_mask(img, r), r)
     assert len(boxes) == 3
     assert all(b.h < r.pitch for b in boxes)
+
+
+def test_wide_letter_gaps_stay_one_word():
+    # The owner's letter gaps reach 0.3 line spacing; word gaps start near 0.4 (measured on real pages).
+    ink, base = synth.word(n_letters=4, letter_gap=22)  # 18 px of white = 0.3 pitch between letters
+    img = synth.page(words=[(2, 100, ink, base, 0)])
+    r = find_ruled_lines(img, "p")
+    assert len(propose_words(ink_mask(img, r), r)) == 1
+
+
+def test_descender_touching_the_next_line_keeps_two_words():
+    upper, ub = synth.word(desc=40)  # its descender reaches down into the next text line
+    lower, lb = synth.word(asc=20)
+    img = synth.page(words=[(2, 100, upper, ub, 0), (3, 100, lower, lb, 0)])
+    r = find_ruled_lines(img, "p")
+    boxes = propose_words(ink_mask(img, r), r)
+    assert len(boxes) == 2
+    assert all(b.h < 1.5 * r.pitch for b in boxes)  # no box spans the two text lines
+    # Limit: a descender that touches the word below stays one piece with that word after the cut,
+    # so its tail goes into the lower box. A descender that touches nothing goes to its own word:
+    tail, tb = synth.word(desc=40)
+    alone = synth.page(words=[(2, 100, tail, tb, 0)])
+    ra = find_ruled_lines(alone, "p")
+    (box,) = propose_words(ink_mask(alone, ra), ra)
+    assert box.y + box.h > ra.ys[2] + 30  # the whole descender is in the word's box

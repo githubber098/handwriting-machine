@@ -78,3 +78,23 @@ def realistic(line_color=None, ink=INK, margin=False, gray=False, noise=0.0, dot
     if gray:
         out = cv2.cvtColor(cv2.cvtColor(out, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
     return out, t > 127
+
+
+def curl(img: np.ndarray, amp: float = 15.0) -> np.ndarray:
+    """Bend the page like a photo of a curled notebook: rows move down by up to `amp` px in the middle."""
+    h, w = img.shape[:2]
+    xs = np.arange(w, dtype=np.float32)
+    map_x = np.tile(xs, (h, 1))
+    map_y = np.arange(h, dtype=np.float32)[:, None] - amp * np.sin(np.pi * xs / w)[None, :]
+    return cv2.remap(img, map_x, map_y, cv2.INTER_LINEAR, borderValue=(255, 255, 255))
+
+
+def on_desk(img: np.ndarray, border: int = 60) -> np.ndarray:
+    """Put the page on a brown wooden desk with dark grain lines, like a phone photo."""
+    h, w = img.shape[:2]
+    out = np.zeros((h + 2 * border, w + 2 * border, 3), np.uint8)
+    out[:] = (40, 80, 140)  # BGR brown
+    for y in range(0, out.shape[0], 9):
+        cv2.line(out, (0, y), (out.shape[1], y + 4), (25, 50, 95), 2)  # grain
+    out[border:border + h, border:border + w] = img
+    return out

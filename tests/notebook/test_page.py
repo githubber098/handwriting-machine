@@ -49,3 +49,19 @@ def test_pdf_pages_load_one_at_a_time(tmp_path):
     rgb = Image.fromarray(cv2.cvtColor(synth.page(), cv2.COLOR_BGR2RGB))
     rgb.save(tmp_path / "b.pdf", save_all=True, append_images=[rgb])
     assert inspect.isgenerator(load_pages(tmp_path / "b.pdf"))
+
+
+def test_curled_photo_is_flattened():
+    from hw.notebook.page import flatten, trace_lines
+    img = synth.curl(synth.page(), amp=15)
+    flat = flatten(img, "curl")
+    lines, pitch, (x0, x1) = trace_lines(flat, "curl")
+    xs = np.linspace(x0, x1, 20)
+    assert len(lines) == 8 and abs(pitch - 60) < 2
+    assert max(np.ptp(np.polyval(c, xs)) for c in lines) < 3  # every ruled line is straight now
+
+
+def test_wooden_desk_is_not_a_ruled_line():
+    img = synth.on_desk(synth.page())
+    r = find_ruled_lines(img, "desk")
+    assert len(r.ys) == 8 and abs(r.pitch - 60) < 1

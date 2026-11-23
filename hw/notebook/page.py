@@ -55,25 +55,50 @@ def load_pages(path: Path) -> Iterator[tuple[str, np.ndarray]]:
 
 
 LINE_DARK = 0.92  # a pixel this much darker than the paper can be part of a ruled line
+N_STRIPS = 10  # the page is cut into this many vertical strips to follow curved ruled lines
+
+
+def _paper_level(channel: np.ndarray) -> np.ndarray:
+    """The local paper value of one uint8 channel: a large median, so ink, lines and glare do not move it."""
+    h, w = channel.shape
+    small = cv2.resize(channel, (max(1, w // 8), max(1, h // 8)), interpolation=cv2.INTER_AREA)
+    k = 2 * (max(15, min(small.shape) // 6) // 2) + 1
+    return np.maximum(cv2.resize(cv2.medianBlur(small, k), (w, h), interpolation=cv2.INTER_LINEAR).astype(np.float32), 1)
 
 
 def normalized(image: np.ndarray) -> np.ndarray:
     """Gray brightness divided by the local paper brightness: paper is about 1.0.
 
-    This removes shadows, warm light and paper color, so no rule depends on the ink or line color.
+    This removes shadows, warm light and paper color, so no rule depends on the light.
     """
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    k = max(15, min(gray.shape) // 40) | 1
-    bg = cv2.GaussianBlur(cv2.dilate(gray, np.ones((k, k), np.uint8)), (0, 0), k)
-    return gray.astype(np.float32) / np.maximum(bg.astype(np.float32), 1)
+    return gray.astype(np.float32) / _paper_level(gray)
 
 
-def blueness(image: np.ndarray) -> np.ndarray:
-    """Blue minus red, each divided by its local paper value: about 0 for paper, black and grey."""
-    k = max(15, min(image.shape[:2]) // 40) | 1
-    b, _, r = (image[:, :, i].astype(np.float32) for i in range(3))
-    bg = lambda c: np.maximum(cv2.GaussianBlur(cv2.dilate(c, np.ones((k, k), np.uint8)), (0, 0), k), 1)
-    return b / bg(b) - r / bg(r)
+def hue_sat(image: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Hue (OpenCV 0-180) and saturation (0-1) after a white balance against the local paper color."""
+    wb = np.stack([np.clip(image[:, :, c].astype(np.float32) / _paper_level(image[:, :, c]), 0, 1)
+                   for c in range(3)], axis=2)
+    hsv = cv2.cvtColor((wb * 255).astype(np.uint8), cv2.COLOR_BGR2HSV)
+    return hsv[:, :, 0], hsv[:, :, 1] / 255.0
+
+
+def is_ink(image: np.ndarray) -> np.ndarray:
+    """Blue ink: darker than the paper, with a blue hue and real color.
+
+    The owner writes only in blue. Grey or black lines, red ticks and shadows have no blue color.
+    Measured on the owner's photos: ink hue about 117, saturation 0.2-0.3; grey lines below 0.1.
+    """
+    hue, sat = hue_sat(image)
+    return (normalized(image) < 0.85) & (hue >= 95) & (hue <= 140) & (sat > 0.10)
+
+
+def paper(image: np.ndarray) -> np.ndarray:
+    """Everything except a strongly orange-brown background (a wooden desk), and not near its edge."""
+    hsv = cv2.cvtColor(image, cv2.COLOR_BGR2HSV)
+    desk = ((hsv[:, :, 0] <= 25) & (hsv[:, :, 1] > 70)).astype(np.uint8)
+    desk = cv2.morphologyEx(desk, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    return cv2.dilate(desk, np.ones((15, 15), np.uint8)) == 0
 
 
 def has_color(image: np.ndarray) -> bool:
@@ -84,13 +109,13 @@ def has_color(image: np.ndarray) -> bool:
 
 def _dark(image: np.ndarray) -> np.ndarray:
     """Pixels darker than the paper as uint8 0/255, with small gaps in lines closed."""
-    mask = (normalized(image) < LINE_DARK).astype(np.uint8) * 255
+    mask = ((normalized(image) < LINE_DARK) & paper(image)).astype(np.uint8) * 255
     return cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((1, 5), np.uint8))
 
 
-def _long_rows(mask: np.ndarray) -> np.ndarray:
-    """Keep only long horizontal runs. Use it on a page that has no tilt."""
-    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (max(3, mask.shape[1] // 8), 1))
+def _long_rows(mask: np.ndarray, length: int | None = None) -> np.ndarray:
+    """Keep only horizontal runs of at least `length` px (default: 1/8 of the width)."""
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (length or max(3, mask.shape[1] // 8), 1))
     return cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
 
 
@@ -109,32 +134,125 @@ def deskew(image: np.ndarray, angle: float) -> np.ndarray:
     return _rotate(image, -angle, (255, 255, 255))
 
 
+def _pitch(profile: np.ndarray) -> int:
+    """Line spacing from the autocorrelation of the row profile."""
+    p = profile - profile.mean()
+    ac = np.correlate(p, p, "full")[len(p) - 1:]
+    lo, hi = 12, max(13, len(p) // 6)
+    return lo + int(np.argmax(ac[lo:hi]))
+
+
+def _peaks(profile: np.ndarray, pitch: int) -> list[int]:
+    """Rows that are the strongest within 0.35 pitch, and at least 30% of the strongest line nearby."""
+    p = cv2.GaussianBlur(profile.astype(np.float32).reshape(-1, 1), (1, 0), 1.5).ravel()
+    r = max(2, int(pitch * 0.35))
+    local = cv2.dilate(p.reshape(-1, 1), np.ones((max(3, pitch * 6) | 1, 1), np.float32)).ravel()
+    out: list[int] = []
+    for y in range(len(p)):
+        if p[y] > 0.3 * local[y] and p[y] > 2 and p[y] == p[max(0, y - r):y + r + 1].max():
+            if not out or y - out[-1] > r:
+                out.append(y)
+    return out
+
+
+def trace_lines(image: np.ndarray, name: str) -> tuple[list[np.ndarray], float, tuple[int, int]]:
+    """Follow each ruled line across the page (see _trace). Blue ink is left out first, because
+    dense ink on a grey ruled line hides it. Notebooks with blue ruled lines need the blue pixels,
+    so the second try keeps them."""
+    dark = _dark(image)
+    try:
+        ink = cv2.dilate(is_ink(image).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+        return _trace(np.where(ink, 0, dark).astype(np.uint8), image.shape[1], name)
+    except PageError:
+        return _trace(dark, image.shape[1], name)
+
+
+def _trace(dark: np.ndarray, width: int, name: str) -> tuple[list[np.ndarray], float, tuple[int, int]]:
+    """Follow each ruled line across the page, also when the photo bends it.
+
+    Returns one polynomial y(x) per line (top to bottom), the pitch, and the x range of the lines.
+    The page is cut into vertical strips. In each strip the ruled lines are row-profile peaks.
+    Peaks are joined from strip to strip, each line gets a curve fit, wrong joins are dropped,
+    and gaps of k spacings get k - 1 lines, because ruled lines are evenly spaced.
+    """
+    mask = _long_rows(dark, max(15, width // 40)) > 127
+    cols = np.flatnonzero(mask.sum(axis=0) > 2)
+    if len(cols) < 2:
+        raise PageError(f"{name}: no ruled lines found")
+    x0, x1 = int(cols[0]), int(cols[-1])
+    edges = np.linspace(x0, x1, N_STRIPS + 1).astype(int)
+    centers = (edges[:-1] + edges[1:]) / 2
+    profiles = [mask[:, a:b].sum(axis=1).astype(np.float32) for a, b in zip(edges, edges[1:])]
+    pitch = _pitch(np.sum(profiles, axis=0))
+    pk = [_peaks(p, pitch) for p in profiles]
+    candidates = []
+    for start, y in [(i, y) for i in range(N_STRIPS) for y in pk[i]]:
+        ys = {start: float(y)}
+        for step in (1, -1):
+            prev, slope, i = float(y), 0.0, start + step
+            while 0 <= i < N_STRIPS:
+                near = [q for q in pk[i] if abs(q - (prev + slope)) < 0.35 * pitch]
+                if near:
+                    q = min(near, key=lambda q: abs(q - (prev + slope)))
+                    slope, prev = q - prev, float(q)
+                    ys[i] = prev
+                else:
+                    prev += slope
+                i += step
+        if len(ys) >= 0.6 * N_STRIPS:
+            xs = np.array([centers[i] for i in sorted(ys)])
+            yv = np.array([ys[i] for i in sorted(ys)])
+            deg = 2 if len(xs) >= 6 else 1
+            c = np.polyfit(xs, yv, deg)
+            ok = np.abs(np.polyval(c, xs) - yv) < 0.2 * pitch  # drop the points of a wrong join
+            if ok.sum() >= 0.6 * N_STRIPS:
+                candidates.append((int(ok.sum()), np.polyfit(xs[ok], yv[ok], deg)))
+    grid = np.linspace(x0, x1, 20)
+    kept: list[np.ndarray] = []
+    for _, c in sorted(candidates, key=lambda t: -t[0]):  # the best-supported lines first
+        if all(np.abs(np.polyval(c, grid) - np.polyval(k, grid)).min() > 0.5 * pitch for k in kept):
+            kept.append(c)
+    kept.sort(key=lambda c: float(np.polyval(c, (x0 + x1) / 2)))
+    lines: list[np.ndarray] = []
+    for a, b in zip(kept, kept[1:] + [None]):
+        lines.append(a)
+        if b is not None:
+            if len(a) != len(b):
+                a, b = np.polyfit(grid, np.polyval(a, grid), 2), np.polyfit(grid, np.polyval(b, grid), 2)
+            gap = np.polyval(b, grid) - np.polyval(a, grid)
+            k = int(round(float(np.median(gap)) / pitch))
+            # 80% of the width is enough: the page edges of a photo bend a little.
+            if k >= 2 and np.mean(np.abs(gap / k - pitch) < 0.25 * pitch) >= 0.8:
+                lines += [a + (b - a) * j / k for j in range(1, k)]
+    if len(lines) < 3:
+        raise PageError(f"{name}: no ruled lines found")
+    return lines, float(pitch), (x0, x1)
+
+
+def flatten(image: np.ndarray, name: str) -> np.ndarray:
+    """Bend the page so that every ruled line is straight and horizontal (photos curl and tilt)."""
+    lines, _, (x0, x1) = trace_lines(image, name)
+    h, w = image.shape[:2]
+    xmid = (x0 + x1) / 2
+    target = np.array([np.polyval(c, xmid) for c in lines])
+    rows = np.arange(h, dtype=np.float32)
+    map_y = np.empty((h, w), np.float32)
+    for x in range(w):
+        source = np.array([np.polyval(c, x) for c in lines])
+        map_y[:, x] = rows + np.interp(rows, target, source - target)
+    map_x = np.tile(np.arange(w, dtype=np.float32), (h, 1))
+    return cv2.remap(image, map_x, map_y, cv2.INTER_LINEAR, borderValue=(255, 255, 255))
+
+
 def find_ruled_lines(image: np.ndarray, name: str) -> RuledLines:
-    mask = _dark(image)
-    w = image.shape[1]
-    segs = cv2.HoughLinesP(mask, 1, np.pi / 1800, threshold=w // 8, minLineLength=w // 4, maxLineGap=20)
-    if segs is None or not len(segs):
-        raise PageError(f"{name}: no ruled lines found")
-    # Image rows grow downward, so a counterclockwise turn gives a negative slope.
-    angle = -float(np.median([np.degrees(np.arctan2(y2 - y1, x2 - x1)) for x1, y1, x2, y2 in segs.reshape(-1, 4)]))
-    flat = _long_rows(_rotate(mask, -angle, 0) if abs(angle) > 0.05 else mask) > 127
-    rows = flat.sum(axis=1)
-    on = rows > 0.3 * rows.max()
-    ys, start = [], None
-    for y, v in enumerate(np.append(on, False)):
-        if v and start is None:
-            start = y
-        elif not v and start is not None:
-            ys.append((start + y - 1) / 2)
-            start = None
-    if len(ys) < 3:
-        raise PageError(f"{name}: no ruled lines found")
-    ends = [np.flatnonzero(flat[int(round(y))]) for y in ys]
-    ends = [e for e in ends if len(e)]
-    x0, x1 = int(np.median([e[0] for e in ends])), int(np.median([e[-1] for e in ends]))
+    lines, pitch, (x0, x1) = trace_lines(image, name)
+    xmid = (x0 + x1) / 2
+    ys = [float(np.polyval(c, xmid)) for c in lines]
+    slope = float(np.median([np.polyval(np.polyder(c), xmid) for c in lines]))
+    angle = -float(np.degrees(np.arctan(slope)))  # rows grow downward, so a counterclockwise turn has a negative slope
     # A long vertical line in the left part of the page is the margin line: words start after it.
-    cols = np.flatnonzero((_long_cols(_rotate(mask, -angle, 0) if abs(angle) > 0.05 else mask) > 127).any(axis=0))
-    cols = cols[cols < 0.4 * w]
+    cols = np.flatnonzero((_long_cols(_dark(image)) > 127).any(axis=0))
+    cols = cols[(cols < x0 + 0.4 * (x1 - x0)) & (cols > x0 - 1)]
     if len(cols):
         x0 = int(np.median(cols[cols >= cols.max() - 6]))  # the center of the right-most such line
-    return RuledLines(ys, float(np.median(np.diff(ys))), angle, x0, x1)
+    return RuledLines(ys, float(np.median(np.diff(ys))), angle, int(x0), int(x1))

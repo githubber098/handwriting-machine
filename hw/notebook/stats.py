@@ -12,6 +12,7 @@ from hw.notebook.labels import STRIKES, load_label
 from hw.notebook.measure import baseline_row, slant, thickness, x_height
 from hw.notebook.page import RuledLines
 
+WRAP_GAP = 0.4  # a word needs at least this gap (in pitch) before it, as in hw.notebook.ink.WORD_GAP
 KEYS = ("x_height", "thickness", "slant", "gap", "baseline_offset", "drift_slope", "drift_resid",
         "left_margin", "right_end", "strike")
 
@@ -38,12 +39,19 @@ def page_stats(page: np.ndarray, label: dict) -> dict[str, list[float]]:
             out["thickness"].append(thickness(crop, p))
             out["slant"].append(slant(crop))
             out["baseline_offset"].append(offset)
-    for words in lines.values():
-        words.sort()
+    for line, words in lines.items():
+        words.sort(key=lambda w: (w[0], w[1]))
         # A struck-out word still takes space on the line, so it counts for gaps and margins.
         out["gap"] += [(b[0] - a[1]) / p for a, b in zip(words, words[1:])]
         out["left_margin"].append((words[0][0] - ruled.x0) / p)
-        out["right_end"].append((ruled.x1 - words[-1][1]) / p)
+        # The end space is a line-break sample only when the next line's first word would not have
+        # fit there. A point or paragraph that ends early, or the last line, says nothing about wraps.
+        nxt = lines.get(line + 1)
+        if nxt:
+            end_space = ruled.x1 - words[-1][1]
+            first = min(nxt, key=lambda w: w[0])
+            if end_space < (first[1] - first[0]) + WRAP_GAP * p:
+                out["right_end"].append(end_space / p)
         clean = [w for w in words if w[3] is None]
         if len(clean) >= 3:
             x = np.array([(a + b) / 2 / p for a, b, _, _ in clean])
