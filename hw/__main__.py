@@ -21,6 +21,7 @@ from hw.units import SCRIPTS
 
 ROOT = Path(__file__).resolve().parent.parent
 NOTEBOOK = ROOT / "data/notebook"
+MODEL = ROOT / "data/model"
 
 
 def mix(per_script):
@@ -241,6 +242,41 @@ def cmd_notebook_import(a):
     print(f"{len(names)} new pages imported: {' '.join(names) or '-'}")
 
 
+def _model_items(stage: str, sessions: Path):
+    from hw.model.data import owner_items
+    if stage == "finetune":
+        return owner_items(sessions)
+    from hw.model.iam import items
+    if not (MODEL / "iam.npz").exists():
+        sys.exit("Error: data/model/iam.npz is missing. Run: uv run python -m hw model prep-iam")
+    return items(MODEL / "iam.npz")
+
+
+def cmd_model_train(a):
+    from dataclasses import replace
+    from hw.model import train
+    cfg = train.PRETRAIN if a.stage == "pretrain" else train.FINETUNE
+    if a.steps:
+        cfg = replace(cfg, steps=a.steps)
+    items = _model_items(a.stage, a.sessions)
+    init = None
+    if a.stage == "finetune":
+        init = MODEL / "pretrain.best.ckpt"
+        if not init.exists():
+            sys.exit("Error: data/model/pretrain.best.ckpt is missing. Run the pretrain stage first.")
+    device = train.pick_device(items, cfg.sizes) if a.device == "auto" else a.device
+    print(f"{a.stage}: {len(items)} items on {device}. Press Ctrl+C to stop; run again to continue.")
+    MODEL.mkdir(parents=True, exist_ok=True)
+    r = train.run(items, MODEL / f"{a.stage}.ckpt", cfg, device, init)
+    print(f"Step {r['step']}, best validation loss {r['best_val_loss']:.3f}")
+
+
+def cmd_model_speed(a):
+    from hw.model.data import owner_items
+    from hw.model.train import pick_device
+    print(f"Faster device: {pick_device(owner_items(a.sessions), {})}")
+
+
 def main():
     p = argparse.ArgumentParser(prog="hw")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -263,6 +299,16 @@ def main():
     c = nb.add_parser("stats", help="measure the checked pages and write stats.json")
     c.add_argument("--data", type=Path, default=NOTEBOOK)
     c.set_defaults(f=cmd_notebook_stats)
+    md = sub.add_parser("model").add_subparsers(dest="mcmd", required=True)
+    c = md.add_parser("train", help="train model A; run the same command again to continue after a stop")
+    c.add_argument("--stage", choices=["pretrain", "finetune"], required=True)
+    c.add_argument("--steps", type=int, help="stop at this step (default: the stage's value)")
+    c.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="auto")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.set_defaults(f=cmd_model_train)
+    c = md.add_parser("speed", help="time training steps on cpu and mps")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.set_defaults(f=cmd_model_speed)
     c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")
     c.add_argument("--port", type=int, default=8001); c.set_defaults(f=cmd_label)
     c.add_argument("--data", type=Path, default=NOTEBOOK)
