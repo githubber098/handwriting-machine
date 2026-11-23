@@ -54,7 +54,7 @@ The table shows, for each script, how many letters, pairs and triplets you wrote
 
 ## Add notebook pages
 
-1. Scan Roman notebook pages with **Scan Documents** in the Files app on the iPad or iPhone. The scan is a PDF.
+1. Scan Roman notebook pages with **Scan Documents** in the Files app on the iPad or iPhone. The scan is a PDF. Set the scan to **Color**. A grey scan cannot show which pixels are blue ink, so import skips it.
 2. Send the PDF to the Mac with AirDrop.
 3. Put the PDF in `data/notebook/inbox/` in this folder.
 4. Run this command. It finds the ruled lines and proposes one box per word:

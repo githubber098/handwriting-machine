@@ -3,6 +3,7 @@ import argparse
 import functools
 import http.server
 import json
+import os
 import re
 import subprocess
 import sys
@@ -165,6 +166,12 @@ class LabelHandler(NoStoreHandler):
 
     def do_POST(self):
         from hw.notebook.labels import LabelError, check_label
+        # Only the labeler page may write. A JSON content type makes the browser ask first for any
+        # other site (CORS preflight, which this server refuses), and the Host check stops DNS rebinding.
+        if self.headers.get("Host") != f"127.0.0.1:{self.server.server_address[1]}":
+            return self.send_error(403)
+        if self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json":
+            return self.send_error(415)
         name = self._name("/api/labels/") if self.path.startswith("/api/labels/") else None
         if not name:
             return self.send_error(404)
@@ -175,7 +182,10 @@ class LabelHandler(NoStoreHandler):
             data = check_label(json.loads(self.rfile.read(n)), f"{name}.json")
         except (ValueError, LabelError) as e:
             return self.send_error(400, str(e))
-        (self.data / "labels" / f"{name}.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
+        path = self.data / "labels" / f"{name}.json"
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        os.replace(tmp, path)  # a crash during the write never leaves half a label file
         self.send_json({"saved": name})
 
 

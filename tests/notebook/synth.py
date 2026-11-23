@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 
 BLUE = (225, 175, 120)  # BGR of a light blue ruled line
+INK = (140, 60, 30)  # BGR of blue ballpoint ink: the owner writes only in blue
 
 
 def word(n_letters: int = 3, core: int = 24, asc: int = 0, desc: int = 0, thick: int = 4,
@@ -42,7 +43,7 @@ def page(pitch: int = 60, n_lines: int = 8, words=(), angle: float = 0.0, width:
     for line, x, ink, base, off in words:
         y = top + line * pitch + off - base
         region = img[y:y + ink.shape[0], x:x + ink.shape[1]]
-        region[ink] = (30, 30, 30)
+        region[ink] = INK
     if angle:
         m = cv2.getRotationMatrix2D((width / 2, h / 2), angle, 1.0)
         img = cv2.warpAffine(img, m, (width, h), borderValue=(255, 255, 255))
@@ -51,3 +52,29 @@ def page(pitch: int = 60, n_lines: int = 8, words=(), angle: float = 0.0, width:
 
 def line_y(i: int, pitch: int = 60, top: int = 80) -> int:
     return top + i * pitch
+
+
+def realistic(line_color=None, ink=INK, margin=False, gray=False, noise=0.0, dotted=False):
+    """A page closer to a real scan: anti-aliased text, other line and ink colors, noise.
+
+    Returns (BGR page, bool truth mask of the ink). It has 6 text lines of 4 words each.
+    """
+    img = page(words=())
+    if line_color is not None:
+        img[np.all(img != 255, axis=2)] = line_color
+    if dotted:
+        img[:, ::7] = 255  # a gap in every ruled line each 7 px
+    if margin:
+        cv2.line(img, (80, 0), (80, img.shape[0]), (60, 60, 210), 2)  # red margin line
+    t = np.zeros(img.shape[:2], np.uint8)
+    for line in range(1, 7):
+        for k in range(4):
+            cv2.putText(t, "word", (100 + k * 190, 80 + line * 60 - 4), cv2.FONT_HERSHEY_SIMPLEX, 1.1, 255, 3, cv2.LINE_AA)
+    a = t.astype(float)[..., None] / 255
+    out = img * (1 - a) + np.array(ink) * a
+    if noise:
+        out = out + np.random.default_rng(0).normal(0, noise, out.shape)
+    out = np.clip(out, 0, 255).astype(np.uint8)
+    if gray:
+        out = cv2.cvtColor(cv2.cvtColor(out, cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+    return out, t > 127

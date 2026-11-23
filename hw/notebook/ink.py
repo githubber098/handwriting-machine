@@ -4,9 +4,11 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from hw.notebook.page import RuledLines, _line_color
+from hw.notebook.page import RuledLines, _dark, _long_rows, blueness, normalized
 
 MIN_PART = 0.05  # parts smaller than this (in pitch, squared) are dust
+INK_DARK = 0.80  # ink is at least this much darker than the paper
+INK_BLUE = 0.12  # ink is at least this much bluer than the paper
 WORD_GAP = 0.25  # a gap smaller than this (in pitch) joins two parts into one word
 
 
@@ -19,10 +21,25 @@ class Box:
 
 
 def ink_mask(image: np.ndarray, ruled: RuledLines) -> np.ndarray:
-    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-    t, _ = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
-    # Ruled-line pixels can be darker than the Otsu limit, so remove them by color.
-    return (gray < t) & (_line_color(image) == 0)
+    """Blue ink pixels of a deskewed page as bool HxW.
+
+    Ruled-line pixels are removed only in a thin band around each found line, so ink of any color
+    stays. A stroke that crosses a line is filled back in where it has ink above and below the band.
+    """
+    # The owner writes only in blue ink, so black and grey (lines, margins, shadows) are never ink.
+    ink = (normalized(image) < INK_DARK) & (blueness(image) > INK_BLUE)
+    band = max(3, int(round(0.06 * ruled.pitch)))
+    rows = np.zeros(ink.shape, bool)
+    for y in ruled.ys:
+        rows[max(0, int(y) - band):int(y) + band + 1] = True
+    # Widen a little, so the rounded line ends and soft line edges go too.
+    lines = (cv2.dilate(_long_rows(_dark(image)), np.ones((3, 9), np.uint8)) > 127) & rows
+    ink &= ~lines
+    closed = cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((2 * band + 3, 1), np.uint8)) > 0
+    ink |= closed & lines
+    # Margin lines and page edges are long vertical runs, not handwriting.
+    tall = cv2.morphologyEx(ink.astype(np.uint8), cv2.MORPH_OPEN, np.ones((int(2 * ruled.pitch), 1), np.uint8)) > 0
+    return ink & ~tall
 
 
 def propose_words(ink: np.ndarray, ruled: RuledLines) -> list[Box]:

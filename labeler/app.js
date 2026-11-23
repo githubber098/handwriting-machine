@@ -80,7 +80,7 @@ $("checked").onchange = () => { label.checked = $("checked").checked; dirty = tr
 
 async function save() {
   const name = $("page").value;
-  const r = await fetch(`api/labels/${encodeURIComponent(name)}`, { method: "POST", body: JSON.stringify(label) });
+  const r = await fetch(`api/labels/${encodeURIComponent(name)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(label) });
   if (!r.ok) { note(`Not saved: ${r.status} ${await r.text()}`); return false; }
   dirty = false;
   pages.find((p) => p.name === name).checked = label.checked;

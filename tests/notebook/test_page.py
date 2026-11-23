@@ -29,6 +29,23 @@ def test_load_pages_reads_png_and_pdf(tmp_path):
     rgb = Image.fromarray(cv2.cvtColor(synth.page(), cv2.COLOR_BGR2RGB))
     rgb.save(tmp_path / "a.png")
     rgb.save(tmp_path / "b.pdf", save_all=True, append_images=[rgb])
-    a, b = load_pages(tmp_path / "a.png"), load_pages(tmp_path / "b.pdf")
+    a, b = list(load_pages(tmp_path / "a.png")), list(load_pages(tmp_path / "b.pdf"))
     assert [n for n, _ in a] == ["a"] and [n for n, _ in b] == ["b-p1", "b-p2"]
     assert all(img.ndim == 3 and img.shape[2] == 3 and img.dtype == np.uint8 for _, img in a + b)
+
+
+def test_iphone_jpeg_is_turned_upright(tmp_path):
+    rgb = Image.fromarray(cv2.cvtColor(synth.page(), cv2.COLOR_BGR2RGB)).rotate(90, expand=True)  # stored sideways
+    exif = Image.Exif()
+    exif[0x0112] = 8  # Orientation: the viewer must turn it 90° clockwise
+    rgb.save(tmp_path / "photo.jpg", exif=exif)
+    (_, img), = load_pages(tmp_path / "photo.jpg")
+    assert img.shape[1] > img.shape[0]  # upright: the synthetic page is wider than tall
+    assert len(find_ruled_lines(img, "photo").ys) == 8
+
+
+def test_pdf_pages_load_one_at_a_time(tmp_path):
+    import inspect
+    rgb = Image.fromarray(cv2.cvtColor(synth.page(), cv2.COLOR_BGR2RGB))
+    rgb.save(tmp_path / "b.pdf", save_all=True, append_images=[rgb])
+    assert inspect.isgenerator(load_pages(tmp_path / "b.pdf"))

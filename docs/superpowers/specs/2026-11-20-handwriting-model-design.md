@@ -66,6 +66,7 @@ A web page runs in Safari on the iPad.
 
 The owner scans or photographs notebook pages.
 - The software finds word boxes, lines, and ruled lines. The owner corrects the boxes and tags strike-outs.
+- The owner writes only in blue ink (owner's decision, 2026-11-23). Only blue pixels count as ink, so black or grey ruled lines, margin lines and shadows never count. Scans must be in color.
 - Full transcription of the notebook text is not necessary. Word boxes and strike-out tags are enough. This keeps the labeling work to a few evenings, not weeks.
 - From the scans, the software measures these distributions, per script:
   - letter height (x-height or the script's equivalent) and line thickness

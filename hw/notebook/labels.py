@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 
 from hw.notebook.ink import ink_mask, propose_words
-from hw.notebook.page import PageError, deskew, find_ruled_lines, load_pages
+from hw.notebook.page import PageError, deskew, find_ruled_lines, has_color, load_pages
 from hw.units import SCRIPTS
 
 STRIKES = (None, "single", "double", "scribble")
@@ -64,25 +64,33 @@ def import_pages(inbox: Path, out: Path, script: str) -> list[str]:
     done = []
     for f in sorted(p for p in Path(inbox).iterdir() if not p.name.startswith(".")):
         try:
-            pages = load_pages(f)
-        except PageError as e:
+            for name, img in load_pages(f):
+                saved = _import_one(name, img, out, script)
+                if saved:
+                    done.append(saved)
+        except PageError as e:  # a file that cannot be read; the other files continue
             print(f"Skipped: {e}")
-            continue
-        for name, img in pages:
-            name = re.sub(r"[^A-Za-z0-9._-]+", "-", name)  # the labeler allows only these in a page name
-            label_path = out / "labels" / f"{name}.json"
-            if label_path.exists():
-                continue
-            try:
-                img = deskew(img, find_ruled_lines(img, name).angle)
-                r = find_ruled_lines(img, name)
-            except PageError as e:
-                print(f"Skipped: {e}")
-                continue
-            words = [{**asdict(b), "strike": None} for b in propose_words(ink_mask(img, r), r)]
-            cv2.imwrite(str(out / "pages" / f"{name}.png"), img)
-            label = {"version": 1, "page": f"{name}.png", "script": script, "checked": False,
-                     "pitch": r.pitch, "ruled_ys": r.ys, "x0": r.x0, "x1": r.x1, "words": words}
-            label_path.write_text(json.dumps(label, indent=1), encoding="utf-8")
-            done.append(name)
     return done
+
+
+def _import_one(name: str, img, out: Path, script: str) -> str | None:
+    """Returns the safe page name, or None when the page is skipped."""
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", name)  # the labeler allows only these in a page name
+    label_path = out / "labels" / f"{name}.json"
+    if label_path.exists():
+        return None
+    if not has_color(img):
+        print(f"Skipped: {name}: the scan has no color, so blue ink cannot be found. Scan it again in Color.")
+        return None
+    try:
+        img = deskew(img, find_ruled_lines(img, name).angle)
+        r = find_ruled_lines(img, name)
+    except PageError as e:  # one bad page; the other pages continue
+        print(f"Skipped: {e}")
+        return None
+    words = [{**asdict(b), "strike": None} for b in propose_words(ink_mask(img, r), r)]
+    cv2.imwrite(str(out / "pages" / f"{name}.png"), img)
+    label = {"version": 1, "page": f"{name}.png", "script": script, "checked": False,
+             "pitch": r.pitch, "ruled_ys": r.ys, "x0": r.x0, "x1": r.x1, "words": words}
+    label_path.write_text(json.dumps(label, indent=1), encoding="utf-8")
+    return name

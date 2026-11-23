@@ -98,8 +98,9 @@ def test_label_server_saves_and_rejects(tmp_path, monkeypatch):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
 
-    def post(body):
-        return urllib.request.urlopen(urllib.request.Request(f"{base}/api/labels/x", data=json.dumps(body).encode()))
+    def post(body, ctype="application/json", host=None):
+        headers = {"Content-Type": ctype} | ({"Host": host} if host else {})
+        return urllib.request.urlopen(urllib.request.Request(f"{base}/api/labels/x", data=json.dumps(body).encode(), headers=headers))
 
     def status(fn):
         try:
@@ -112,6 +113,9 @@ def test_label_server_saves_and_rejects(tmp_path, monkeypatch):
         assert json.loads((tmp_path / "labels" / "x.json").read_text())["checked"] is True
         bad = {**label, "words": [{**label["words"][0], "strike": "wavy"}]}
         assert status(lambda: post(bad)) == 400
+        # Another web page in the browser must not be able to change labels (CSRF, DNS rebinding).
+        assert status(lambda: post(label, ctype="text/plain")) == 415
+        assert status(lambda: post(label, host="evil.example:8001")) == 403
         assert status(lambda: urllib.request.urlopen(f"{base}/api/labels/..%2Fx")) in (400, 404)
     finally:
         srv.shutdown()

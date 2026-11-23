@@ -61,3 +61,9 @@ def test_import_makes_safe_page_names(tmp_path):
     inbox.mkdir()
     cv2.imwrite(str(inbox / "Scanned Document.png"), _page4())
     assert import_pages(inbox, tmp_path / "nb", "roman") == ["Scanned-Document"]
+
+
+def test_import_stops_a_grey_scan(tmp_path, capsys):
+    grey = cv2.cvtColor(cv2.cvtColor(_page4(), cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
+    assert import_pages(_inbox(tmp_path, g=grey), tmp_path / "nb", "roman") == []
+    assert "Color" in capsys.readouterr().out
