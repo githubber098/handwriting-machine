@@ -12,6 +12,7 @@ The model must copy the owner's habits, not only letter shapes:
 - how the owner joins letters
 - how the gaps between words vary
 - how often the owner strikes out words, and how the strike-outs look
+- how the owner goes back and fixes letters after writing (for example, a longer i or a traced-over w). The owner does this on paper too, so the data keeps these strokes in their real order. Do not clean them out.
 
 This is a side project. The owner may later enter it in a competition.
 
