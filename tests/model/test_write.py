@@ -31,7 +31,7 @@ def test_unknown_char_stops_before_generation():
 def test_draw_puts_ink_where_the_path_is():
     img = draw([np.array([[0, 0], [1, 0]], float)], pitch_px=50, thick_px=4)
     blue = (img[:, :, 0] > 120) & (img[:, :, 2] < 80)
-    assert 45 <= blue.any(axis=0).sum() <= 60
+    assert 60 <= blue.any(axis=0).sum() <= 72  # 1 gap at 1.25x, plus the pen
 
 
 def test_draw_keeps_dots():
@@ -49,9 +49,15 @@ def test_sheet_words_are_not_owner_prompts(tmp_path):
     assert len(words) == 20 and SHEET_WORDS[0] not in words
 
 
-def test_default_pen_is_0_6_mm_on_a_7_5_mm_line_gap():
+def test_default_pen_is_0_5_mm_on_a_7_5_mm_line_gap():
     from hw.model.write import GAP_MM, PEN_MM
-    img = draw([np.array([[0, 0], [2, 0]], float)])  # one straight stroke, 2 gaps long
-    pitch_px = img.shape[1] / 4  # draw pads one gap on each side
+    assert PEN_MM == 0.5
+    img = draw([np.array([[0, 0], [2, 0]], float)], pitch_px=156)  # one straight stroke
     width_px = ((img[:, img.shape[1] // 2, 2] < 100)).sum()  # ink rows across the middle of the stroke
-    assert width_px / pitch_px * GAP_MM == pytest.approx(PEN_MM, rel=0.1)
+    assert width_px / 156 * GAP_MM == pytest.approx(PEN_MM, rel=0.1)
+
+
+def test_letters_are_drawn_25_percent_larger():
+    img = draw([np.array([[0, 0], [1, 0]], float)], pitch_px=100, thick_px=2)
+    blue = (img[:, :, 0] > 120) & (img[:, :, 2] < 80)
+    assert blue.any(axis=0).sum() == pytest.approx(125, abs=4)  # 1 gap long becomes 1.25 gaps
