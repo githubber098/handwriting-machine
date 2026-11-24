@@ -47,3 +47,11 @@ def test_sheet_words_are_not_owner_prompts(tmp_path):
     (tmp_path / "hw-session-a.json").write_text(json.dumps({"version": 1, "session_id": "a", "samples": [s]}))
     words = sheet_words(tmp_path)
     assert len(words) == 20 and SHEET_WORDS[0] not in words
+
+
+def test_default_pen_is_0_6_mm_on_a_7_5_mm_line_gap():
+    from hw.model.write import GAP_MM, PEN_MM
+    img = draw([np.array([[0, 0], [2, 0]], float)])  # one straight stroke, 2 gaps long
+    pitch_px = img.shape[1] / 4  # draw pads one gap on each side
+    width_px = ((img[:, img.shape[1] // 2, 2] < 100)).sum()  # ink rows across the middle of the stroke
+    assert width_px / pitch_px * GAP_MM == pytest.approx(PEN_MM, rel=0.1)

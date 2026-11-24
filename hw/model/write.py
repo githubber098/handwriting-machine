@@ -12,6 +12,8 @@ from hw.model.data import encode
 from hw.sessions import load_sessions
 
 MAX_POINTS_PER_CHAR = 60
+GAP_MM = 7.5  # the owner's notebook line gap
+PEN_MM = 0.6  # the owner's pen
 INK = (140, 60, 30)  # BGR blue ballpoint, as in the notebook tests
 LINE = (200, 200, 200)
 # Common words for the check sheet. sheet_words() takes the first 20 that are in no owner prompt.
@@ -55,8 +57,12 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
     return off
 
 
-def draw(strokes: list[np.ndarray], pitch_px: int = 52, thick_px: int = 4) -> np.ndarray:
-    """BGR image: the path in blue on white, with the lowest 20% of the path on one grey ruled line."""
+def draw(strokes: list[np.ndarray], pitch_px: int = 156, thick_px: int | None = None) -> np.ndarray:
+    """BGR image: the path in blue on white, with the lowest 20% of the path on one grey ruled line.
+
+    The default pen is PEN_MM wide on a GAP_MM line gap. Below about 10 px the pen width rounds badly.
+    """
+    thick_px = thick_px or round(pitch_px * PEN_MM / GAP_MM)
     pts = np.concatenate(strokes) * pitch_px
     pad = pitch_px
     x0, y0 = pts.min(0)
