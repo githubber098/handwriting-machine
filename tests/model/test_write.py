@@ -58,13 +58,22 @@ def test_default_pen_is_0_5_mm_on_a_7_5_mm_line_gap():
 
 
 
-def test_line_is_written_word_by_word_left_to_right():
-    from hw.model.write import WORD_GAP, write_line
-    words = write_line(NET, NORM, "ab cd ef", seed=0)
-    assert len(words) == 3
-    for left, right in zip(words, words[1:]):
-        gap = np.concatenate(right)[:, 0].min() - np.concatenate(left)[:, 0].max()
-        assert gap == pytest.approx(WORD_GAP)
+def test_line_gaps_and_baselines_vary_but_repeat_with_the_seed():
+    from hw.model.write import write_line
+    words = write_line(NET, NORM, "ab cd ef gh ij", seed=0)
+    gaps = [np.concatenate(r)[:, 0].min() - np.concatenate(l)[:, 0].max() for l, r in zip(words, words[1:])]
+    assert len(words) == 5 and all(0.25 <= g <= 0.45 for g in gaps) and len(set(np.round(gaps, 4))) > 1
+    again = write_line(NET, NORM, "ab cd ef gh ij", seed=0)
+    assert all(np.array_equal(a, b) for w, v in zip(words, again) for a, b in zip(w, v))
+
+
+def test_stray_dots_are_removed_but_real_dots_stay():
+    from hw.model.write import drop_stray_dots
+    line, dot = np.array([[0, 0], [0.5, 0]], float), np.array([[0.3, -0.3]], float)
+    assert len(drop_stray_dots([line, dot], "an")) == 1
+    assert len(drop_stray_dots([line, dot], "in")) == 2
+    assert len(drop_stray_dots([line, dot, dot + 0.5, dot + 1], "hi.")) == 3  # i-dot and full stop
+    assert len(drop_stray_dots([dot], "-")) == 1  # a short hyphen is never removed to nothing
 
 
 def test_line_keeps_vocab_check():

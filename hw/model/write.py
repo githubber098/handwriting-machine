@@ -14,7 +14,10 @@ from hw.sessions import load_sessions
 MAX_POINTS_PER_CHAR = 60
 GAP_MM = 7.5  # the owner's notebook line gap
 PEN_MM = 0.5  # the owner chose this: a 0.6 mm pen looked heavy
-WORD_GAP = 0.35  # pitch units between words
+WORD_GAP = (0.25, 0.45)  # pitch units between words; shortcut: guessed, measure the owner's gaps if they look wrong
+BASELINE_SD = 0.02  # pitch units each word moves up or down; shortcut: guessed, as above
+DOT = 0.07  # a stroke smaller than this (pitch units) is a dot: the owner's dots are under it
+DOTS = {"i": 1, "j": 1, ".": 1, ",": 1, ";": 1, ":": 2, "!": 1, "?": 1, "'": 1, '"': 2, "%": 2}
 INK = (140, 60, 30)  # BGR blue ballpoint, as in the notebook tests
 LINE = (200, 200, 200)
 # Common words for the check sheet. sheet_words() takes the first 20 that are in no owner prompt.
@@ -58,16 +61,32 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
     return off
 
 
+def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
+    """Keep only as many dots as the word's characters have (i, j, punctuation), the first ones drawn."""
+    left = sum(DOTS.get(c, 0) for c in word)
+    out = []
+    for s in strokes:
+        if np.ptp(s, 0).max() < DOT:
+            if left == 0:
+                continue
+            left -= 1
+        out.append(s)
+    return out or strokes  # a word made only of small strokes, such as "-"
+
+
 def write_line(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None
                ) -> list[list[np.ndarray]]:
     """Strokes per word, in pitch units. Each word is generated on its own: the model keeps its place
     in a single word, but it drops and adds letters in a long line."""
     from hw.model.strokes import from_offsets
+    rng = np.random.default_rng(seed)
     words, right = [], 0.0
     for i, w in enumerate(text.split()):
-        strokes = from_offsets(generate(net, norm, w, bias, None if seed is None else seed * 1000 + i))
+        strokes = drop_stray_dots(from_offsets(generate(net, norm, w, bias, None if seed is None else seed * 1000 + i)), w)
         pts = np.concatenate(strokes)
-        shift = np.array([right + (WORD_GAP if words else 0) - pts[:, 0].min(), -np.percentile(pts[:, 1], 80)])
+        gap = rng.uniform(*WORD_GAP) if words else 0.0
+        lift = float(np.clip(rng.normal(0, BASELINE_SD), -2 * BASELINE_SD, 2 * BASELINE_SD))
+        shift = np.array([right + gap - pts[:, 0].min(), lift - np.percentile(pts[:, 1], 80)])
         words.append([s + shift for s in strokes])
         right = pts[:, 0].max() + shift[0]
     return words
