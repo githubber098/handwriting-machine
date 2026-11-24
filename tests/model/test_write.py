@@ -73,6 +73,7 @@ def test_stray_dots_are_removed_but_real_dots_stay():
     assert len(drop_stray_dots([line, dot], "an")) == 1
     assert len(drop_stray_dots([line, dot], "in")) == 2
     assert len(drop_stray_dots([line, dot, dot + 0.5, dot + 1], "hi.")) == 3  # i-dot and full stop
+    assert len(drop_stray_dots([line, np.array([[0, 0], [0, 0.05]])], "an")) == 2  # a short i-stem stays
     assert len(drop_stray_dots([dot], "-")) == 1  # a short hyphen is never removed to nothing
 
 
