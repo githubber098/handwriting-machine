@@ -294,14 +294,13 @@ def _writer(a):
 def cmd_write(a):
     import cv2
     from hw.model.data import VocabError
-    from hw.model.strokes import from_offsets
-    from hw.model.write import draw, generate
+    from hw.model.write import draw, write_line
     net, meta = _writer(a)
     try:
-        off = generate(net, meta["norm"], a.text, a.bias, a.seed)
+        words = write_line(net, meta["norm"], a.text, a.bias, a.seed)
     except VocabError as e:
         sys.exit(f"Error: {e}")
-    cv2.imwrite(str(a.out), draw(from_offsets(off)))
+    cv2.imwrite(str(a.out), draw([s for w in words for s in w]))
     print(f"Saved {a.out}")
 
 

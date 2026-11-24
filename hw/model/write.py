@@ -14,6 +14,7 @@ from hw.sessions import load_sessions
 MAX_POINTS_PER_CHAR = 60
 GAP_MM = 7.5  # the owner's notebook line gap
 PEN_MM = 0.5  # the owner chose this: a 0.6 mm pen looked heavy
+WORD_GAP = 0.35  # pitch units between words
 INK = (140, 60, 30)  # BGR blue ballpoint, as in the notebook tests
 LINE = (200, 200, 200)
 # Common words for the check sheet. sheet_words() takes the first 20 that are in no owner prompt.
@@ -55,6 +56,21 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
     off[:, :2] = off[:, :2] * norm[2:] + norm[:2]
     off[-1, 2] = 1
     return off
+
+
+def write_line(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None
+               ) -> list[list[np.ndarray]]:
+    """Strokes per word, in pitch units. Each word is generated on its own: the model keeps its place
+    in a single word, but it drops and adds letters in a long line."""
+    from hw.model.strokes import from_offsets
+    words, right = [], 0.0
+    for i, w in enumerate(text.split()):
+        strokes = from_offsets(generate(net, norm, w, bias, None if seed is None else seed * 1000 + i))
+        pts = np.concatenate(strokes)
+        shift = np.array([right + (WORD_GAP if words else 0) - pts[:, 0].min(), -np.percentile(pts[:, 1], 80)])
+        words.append([s + shift for s in strokes])
+        right = pts[:, 0].max() + shift[0]
+    return words
 
 
 def draw(strokes: list[np.ndarray], pitch_px: int = 156, thick_px: int | None = None) -> np.ndarray:
