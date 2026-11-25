@@ -10,7 +10,7 @@ import numpy as np
 from hw.notebook.ink import ink_mask
 from hw.notebook.labels import STRIKES, load_label
 from hw.notebook.measure import baseline_row, slant, thickness, x_height
-from hw.notebook.page import RuledLines
+from hw.notebook.page import RuledLines, _paper_level
 
 WRAP_GAP = 0.4  # a word needs at least this gap (in pitch) before it, as in hw.notebook.ink.WORD_GAP
 KEYS = ("x_height", "thickness", "slant", "gap", "baseline_offset", "drift_slope", "drift_resid",
@@ -24,7 +24,8 @@ def page_stats(page: np.ndarray, label: dict) -> dict[str, list[float]]:
     ink = ink_mask(page, ruled)
     ys = np.asarray(ruled.ys)
     out: dict[str, list[float]] = {k: [] for k in KEYS}
-    colors = []  # BGR rows of ink pixels in clean words
+    colors = []  # BGR rows of ink pixels in clean words, as on white paper
+    on_white = np.stack([np.clip(page[:, :, c] / _paper_level(page[:, :, c]), 0, 1) * 255 for c in range(3)], 2)
     lines: dict[int, list] = {}
     for w in label["words"]:
         out["strike"].append(float(STRIKES.index(w["strike"])))
@@ -40,7 +41,7 @@ def page_stats(page: np.ndarray, label: dict) -> dict[str, list[float]]:
             out["thickness"].append(thickness(crop, p))
             out["slant"].append(slant(crop))
             out["baseline_offset"].append(offset)
-            colors.append(page[w["y"]:w["y"] + w["h"], w["x"]:w["x"] + w["w"]][crop])
+            colors.append(on_white[w["y"]:w["y"] + w["h"], w["x"]:w["x"] + w["w"]][crop])
     for line, words in lines.items():
         words.sort(key=lambda w: (w[0], w[1]))
         # A struck-out word still takes space on the line, so it counts for gaps and margins.

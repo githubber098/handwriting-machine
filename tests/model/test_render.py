@@ -76,5 +76,11 @@ def test_style_drops_extreme_notebook_values(tmp_path):
                                        "baseline_offset": [-3.5] + [-0.09] * 98 + [3.5],
                                        "ink_bgr": [95, 67, 64], "ink_sd": 8.0}}))
     s = load_style(f, tmp_path / "none.json")
-    assert s.gap.min() >= 0.5 and s.gap.max() <= 1.0 and set(s.thickness) == {0.07}
+    assert s.gap.min() >= 0.5 and s.gap.max() <= 1.0 and len(set(s.thickness)) == 1
     assert set(s.baseline_offset) == {-0.09}
+
+
+def test_pen_median_is_the_owners_0_5_mm(tmp_path):
+    # Photo blur makes the measured strokes wider than the pen; the owner chose 0.5 mm on a 7.5 mm gap.
+    s = load_style(_stats(tmp_path), tmp_path / "none.json")
+    assert np.median(s.thickness) == pytest.approx(0.5 / 7.5)

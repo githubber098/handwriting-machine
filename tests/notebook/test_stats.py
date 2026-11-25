@@ -100,3 +100,20 @@ def test_stats_hold_the_ink_color(tmp_path):
     assert s["ink_bgr"] == pytest.approx([150, 70, 40], abs=3)
     assert s["ink_sd"] == pytest.approx(8, abs=2)
     assert "ink" not in s  # the raw pixels are not written to stats.json
+
+
+def test_ink_color_is_measured_against_the_paper(tmp_path):
+    # A grey photo (paper at 80%) makes the ink darker too; on white paper it is the same blue.
+    import numpy as np
+    from hw.notebook.ink import ink_mask
+    from hw.notebook.page import RuledLines
+    out, page, label = _imported(tmp_path, words=_line_of_words())
+    ink = ink_mask(page, RuledLines(label["ruled_ys"], label["pitch"], 0.0, label["x0"], label["x1"]))
+    page[ink] = (150, 70, 40)
+    page = (page.astype(float) * 0.8).astype(np.uint8)
+    label["checked"] = True
+    import cv2
+    cv2.imwrite(str(out / "pages" / "x.png"), page)
+    (out / "labels" / "x.json").write_text(json.dumps(label))
+    s = script_stats(out / "labels", out / "pages")["roman"]
+    assert s["ink_bgr"] == pytest.approx([150, 70, 40], abs=5)
