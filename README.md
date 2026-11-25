@@ -146,6 +146,7 @@ uv run python -m hw write "This is a test." --seed 0 --out test.png
 
 - The model writes each word separately, then puts the words on one line.
 - Each word gets its pen width, its gap and its baseline offset from your notebook values. Rare extreme values (the lowest 5% and the highest 5%) are not used.
+- Two corrections that you chose by eye: the pen is 0.385 mm (median), and gaps are 60% of the notebook gaps. They are `PEN` and `GAP_SCALE` in `hw/model/render.py`.
 - `--bias` sets how neat the writing is. The default is 1. Use `--bias 2` for fewer letter errors and less variety.
 - `--seed` gives the same result each time. Without it, each run is different.
 
