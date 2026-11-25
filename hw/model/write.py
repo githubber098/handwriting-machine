@@ -96,12 +96,13 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
 def write_line(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None
                ) -> list[list[np.ndarray]]:
     """Strokes per word, in pitch units. Each word is generated on its own: the model keeps its place
-    in a single word, but it drops and adds letters in a long line."""
+    in a single word, but it drops and adds letters in a long line. A space follows each word: without it,
+    generation stops while the pen still draws the last letter (open o, g without a tail)."""
     from hw.model.strokes import from_offsets
     rng = np.random.default_rng(seed)
     words, right = [], 0.0
     for i, w in enumerate(text.split()):
-        strokes = drop_stray_dots(from_offsets(generate(net, norm, w, bias, None if seed is None else seed * 1000 + i)), w)
+        strokes = drop_stray_dots(from_offsets(generate(net, norm, w + " ", bias, None if seed is None else seed * 1000 + i)), w)
         pts = np.concatenate(strokes)
         gap = rng.uniform(*WORD_GAP) if words else 0.0
         lift = float(np.clip(rng.normal(0, BASELINE_SD), -2 * BASELINE_SD, 2 * BASELINE_SD))

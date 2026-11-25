@@ -91,3 +91,12 @@ def test_trailing_marks_after_the_last_letter_are_removed():
     i_stem, i_dot = np.array([[0.3, 0], [0.3, -0.05]], float), np.array([[0.3, -0.12], [0.32, -0.12]], float)
     assert len(drop_stray_dots([s_, i_stem, i_dot], "hi")) == 3  # a final "i" keeps its stem and dot
     assert len(drop_stray_dots([s_, mark, mark + [0.1, 0]], "we.")) == 2  # one full stop, one stray
+
+
+def test_each_word_is_generated_with_a_trailing_space(monkeypatch):
+    import hw.model.write as w
+    seen = []
+    real = w.generate
+    monkeypatch.setattr(w, "generate", lambda net, norm, text, *a: seen.append(text) or real(net, norm, text, *a))
+    w.write_line(NET, NORM, "to go", seed=0)
+    assert seen == ["to ", "go "]  # the stop point falls after the space, so the last letter is finished
