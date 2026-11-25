@@ -87,6 +87,56 @@ uv run python -m hw notebook stats
 
 It writes `data/notebook/stats.json` and shows, per script, the 10%, median and 90% values of letter height, thickness, slant, word gaps, baseline, margins, and the strike-out rate. Lengths are in line spacings: 1.0 is the distance between two ruled lines.
 
+## Model: write Roman text in your hand
+
+The model learns pen paths. It learns general handwriting from the BRUSH set (170 writers), then learns your style from your iPad samples.
+
+Do not put BRUSH into git. BRUSH is for non-commercial research only.
+
+### Prepare BRUSH (one time)
+
+1. Put the BRUSH zip at `data/brush/brush.zip`.
+2. Run this command. It scales each BRUSH line to the size of your words (about 1 minute):
+
+```bash
+uv run python -m hw model prep-brush
+```
+
+### Train
+
+Use `--device cpu` on an 8 GB Mac. The Apple GPU (`mps`) runs out of memory on BRUSH.
+
+1. Pretrain on BRUSH. This takes about 6 hours (about 1.1 s per step). If it stops, run the same command again to continue:
+
+```bash
+uv run python -m hw model train --stage pretrain --device cpu
+```
+
+2. Fine-tune on your iPad samples. This takes about 10 to 15 minutes:
+
+```bash
+uv run python -m hw model train --stage finetune --device cpu
+```
+
+The fine-tune continues from `data/model/finetune.ckpt` if that file exists. To train again after you write more samples, first move `finetune.ckpt`, `finetune.best.ckpt` and `finetune.log` out of `data/model/`.
+
+### Write
+
+```bash
+uv run python -m hw write "This is a test." --seed 0 --out test.png
+```
+
+- The model writes each word separately, then puts the words on one line with varied gaps and baselines.
+- `--bias` sets how neat the writing is. The default is 2. Use `--bias 1` for more variety and more letter errors.
+- `--seed` gives the same result each time. Without it, each run is different.
+- The pen is 0.5 mm on a 7.5 mm line gap.
+
+To check many words at once (20 words, 3 tries each):
+
+```bash
+uv run python -m hw model sheet --out data/model/sheet.png
+```
+
 ## Tests
 
 ```bash
