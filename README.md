@@ -127,7 +127,7 @@ uv run python -m hw write "This is a test." --seed 0 --out test.png
 ```
 
 - The model writes each word separately, then puts the words on one line with varied gaps and baselines.
-- `--bias` sets how neat the writing is. The default is 2. Use `--bias 1` for more variety and more letter errors.
+- `--bias` sets how neat the writing is. The default is 1. Use `--bias 2` for fewer letter errors and less variety.
 - `--seed` gives the same result each time. Without it, each run is different.
 - The pen is 0.5 mm on a 7.5 mm line gap.
 
