@@ -31,3 +31,13 @@ def test_unreadable_words_are_skipped():
     assert c["x_scale"] == pytest.approx(1.3) and c["shear_deg"] == 0.0
     with pytest.raises(ValueError, match="fewer than 10"):
         calibrate([(0.10, 0.0)] * 9 + [(0.0, 0.0)], {"x_height": [0.13], "slant": [0.0]})
+
+
+P = [np.array([[0.2, 0], [0.2, -0.13], [0.3, -0.13], [0.3, 0], [0.2, 0]], float),
+     np.array([[0.2, y] for y in np.linspace(0, 0.35, 30)], float)]  # a "p": its long tail has many points
+
+
+def test_baseline_is_the_notebook_baseline_not_the_tail():
+    from hw.model.calibrate import word_baseline
+    assert word_baseline(N + P) == pytest.approx(0.0, abs=0.015)
+    assert word_baseline([s + [0, 0.2] for s in N + P]) == pytest.approx(0.2, abs=0.015)

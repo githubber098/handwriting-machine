@@ -124,7 +124,7 @@ def write_line(net, norm: list[float], text: str, bias: float, seed: int | None,
 
     Size and slant come from the calibration; pen width, gap and baseline offset are notebook samples.
     """
-    from hw.model.calibrate import shear
+    from hw.model.calibrate import shear, word_baseline
     rng = np.random.default_rng(seed)
     words, right = [], 0.0
     for i, w in enumerate(text.split()):
@@ -134,7 +134,7 @@ def write_line(net, norm: list[float], text: str, bias: float, seed: int | None,
         gap = float(rng.choice(style.gap)) + (words[-1].width + width) / 2 if words else 0.0  # ink edge to ink edge
         offset = float(rng.choice(style.baseline_offset))
         pts = np.concatenate(strokes)
-        shift = np.array([right + gap - pts[:, 0].min(), offset - np.percentile(pts[:, 1], 80)])
+        shift = np.array([right + gap - pts[:, 0].min(), offset - word_baseline(strokes)])
         words.append(Word([s + shift for s in strokes], width, hit))
         right = pts[:, 0].max() + shift[0]
     return words

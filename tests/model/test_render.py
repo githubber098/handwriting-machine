@@ -6,6 +6,7 @@ import torch
 
 from hw.model.data import VOCAB
 from hw.model.net import Synthesis
+from hw.model.calibrate import word_baseline
 from hw.model.render import Style, StyleError, Word, load_style, render
 from hw.model.write import write_line
 from hw.notebook.measure import thickness
@@ -46,7 +47,7 @@ def test_gaps_and_offsets_come_from_the_notebook():
         edge = np.concatenate(r.strokes)[:, 0].min() - np.concatenate(l.strokes)[:, 0].max() - (l.width + r.width) / 2
         assert edge == pytest.approx(0.8, abs=0.01)
     for w in words:
-        assert np.percentile(np.concatenate(w.strokes)[:, 1], 80) == pytest.approx(-0.09, abs=0.01)
+        assert word_baseline(w.strokes) == pytest.approx(-0.09, abs=0.015)
         assert w.width == 0.07
 
 
@@ -85,3 +86,12 @@ def test_pen_and_gaps_are_the_owners_choice(tmp_path):
     s = load_style(_stats(tmp_path), tmp_path / "none.json")
     assert np.median(s.thickness) == pytest.approx(0.385 / 7.5)
     assert s.gap == pytest.approx([0.8 * 0.6])
+
+
+def test_descender_words_sit_on_their_baseline(monkeypatch):
+    import hw.model.write as w
+    from hw.model.calibrate import word_baseline
+    from tests.model.test_calibrate import N, P
+    monkeypatch.setattr(w, "write_word", lambda *a: ([s.copy() for s in N + P], False))
+    [word] = w.write_line(NET, NORM, "np", 1.0, 0, STYLE)
+    assert word_baseline(word.strokes) == pytest.approx(-0.09, abs=0.015)

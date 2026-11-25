@@ -5,7 +5,7 @@ Model words are measured with the notebook measure functions, so both sides use 
 import cv2
 import numpy as np
 
-from hw.notebook.measure import slant, x_height
+from hw.notebook.measure import baseline_row, slant, x_height
 
 PEN = 0.07  # pitch units: about the notebook median pen width
 SCALE_LIMITS = (0.5, 2.0)
@@ -19,8 +19,8 @@ def shear(strokes: list[np.ndarray], degrees: float) -> list[np.ndarray]:
     return [s - np.column_stack([s[:, 1] * t, np.zeros(len(s))]) for s in strokes]
 
 
-def measure_word(strokes: list[np.ndarray], pitch_px: int = 60) -> tuple[float, float]:
-    """(x-height in pitch units, slant in degrees) of the word drawn as a bool ink mask."""
+def _mask(strokes: list[np.ndarray], pitch_px: int) -> tuple[np.ndarray, float]:
+    """(bool ink mask of the word, the y in pitch units of the mask's top row)."""
     pts = np.concatenate(strokes) * pitch_px
     pad = pitch_px // 2
     x0, y0 = pts.min(0) - pad
@@ -32,8 +32,22 @@ def measure_word(strokes: list[np.ndarray], pitch_px: int = 60) -> tuple[float, 
         cv2.polylines(mask, [p], False, 1, pen)
         if len(p) == 1:
             cv2.circle(mask, tuple(int(v) for v in p[0]), max(1, pen // 2), 1, -1)
-    ink = mask.astype(bool)
+    return mask.astype(bool), y0 / pitch_px
+
+
+def measure_word(strokes: list[np.ndarray], pitch_px: int = 60) -> tuple[float, float]:
+    """(x-height in pitch units, slant in degrees) of the word drawn as a bool ink mask."""
+    ink, _ = _mask(strokes, pitch_px)
     return x_height(ink, pitch_px), slant(ink)
+
+
+def word_baseline(strokes: list[np.ndarray], pitch_px: int = 60) -> float:
+    """y in pitch units of the bottom of the x-height band, as the notebook stats measure it.
+
+    Descenders (g, p, y) fall below it, so they do not lift the word.
+    """
+    ink, top = _mask(strokes, pitch_px)
+    return top + baseline_row(ink) / pitch_px
 
 
 def calibrate(measured: list[tuple[float, float]], target: dict) -> dict:
