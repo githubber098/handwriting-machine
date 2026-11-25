@@ -372,7 +372,7 @@ def main():
     c.add_argument("text"); c.add_argument("--out", type=Path, default=Path("word.png"))
     c.add_argument("--seed", type=int); c.set_defaults(f=cmd_write)
     for c in (md.choices["sheet"], sub.choices["write"]):
-        c.add_argument("--bias", type=float, default=1.0, help="higher is neater and less varied")
+        c.add_argument("--bias", type=float, default=2.0, help="higher is neater and less varied")
         c.add_argument("--ckpt", type=Path, default=MODEL / "finetune.best.ckpt")
     c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")
     c.add_argument("--port", type=int, default=8001); c.set_defaults(f=cmd_label)
