@@ -119,3 +119,22 @@ def test_label_server_saves_and_rejects(tmp_path, monkeypatch):
         assert status(lambda: urllib.request.urlopen(f"{base}/api/labels/..%2Fx")) in (400, 404)
     finally:
         srv.shutdown()
+
+
+def test_train_runs_on_cpu_unless_told_otherwise(monkeypatch):
+    import sys
+    import hw.__main__ as m
+    got = {}
+    monkeypatch.setattr(m, "cmd_model_train", lambda a: got.setdefault("device", a.device))
+    monkeypatch.setattr(sys, "argv", ["hw", "model", "train", "--stage", "pretrain"])
+    m.main()
+    assert got["device"] == "cpu"  # the Apple GPU runs out of memory on an 8 GB Mac
+
+
+def test_write_with_no_text_is_a_clear_error(monkeypatch):
+    import sys
+    import pytest
+    import hw.__main__ as m
+    monkeypatch.setattr(sys, "argv", ["hw", "write", "   "])
+    with pytest.raises(SystemExit, match="no text"):
+        m.main()

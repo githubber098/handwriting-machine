@@ -100,3 +100,20 @@ def test_each_word_is_generated_with_a_trailing_space(monkeypatch):
     monkeypatch.setattr(w, "generate", lambda net, norm, text, *a: seen.append(text) or real(net, norm, text, *a))
     w.write_line(NET, NORM, "to go", seed=0)
     assert seen == ["to ", "go "]  # the stop point falls after the space, so the last letter is finished
+
+
+def test_write_word_finishes_the_last_letter_and_drops_stray_dots(monkeypatch):
+    import hw.model.write as w
+    seen = []
+    real = w.generate
+    monkeypatch.setattr(w, "generate", lambda net, norm, text, *a: seen.append(text) or real(net, norm, text, *a))
+    strokes, hit_limit = w.write_word(NET, NORM, "go", 1.0, 0)
+    assert seen == ["go "] and strokes and isinstance(hit_limit, bool)
+
+
+def test_final_j_and_hyphen_keep_their_marks():
+    from hw.model.write import drop_stray_dots
+    letter = np.array([[0, 0], [0.2, -0.15]], float)
+    mark = np.array([[0.3, -0.05], [0.33, -0.05]], float)
+    assert len(drop_stray_dots([letter, mark], "Raj")) == 2
+    assert len(drop_stray_dots([letter, mark], "a-")) == 2

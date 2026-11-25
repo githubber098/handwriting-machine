@@ -295,6 +295,8 @@ def cmd_write(a):
     import cv2
     from hw.model.data import VocabError
     from hw.model.write import draw, write_line
+    if not a.text.split():
+        sys.exit("Error: no text to write")
     net, meta = _writer(a)
     try:
         words = write_line(net, meta["norm"], a.text, a.bias, a.seed)
@@ -307,16 +309,15 @@ def cmd_write(a):
 def cmd_model_sheet(a):
     import cv2
     import numpy as np
-    from hw.model.strokes import from_offsets
-    from hw.model.write import MAX_POINTS_PER_CHAR, draw, generate, sheet_words
+    from hw.model.write import draw, sheet_words, write_word
     net, meta = _writer(a)
     tiles, limit = [], 0
     for word in sheet_words(a.sessions):
         row = []
         for seed in range(3):
-            off = generate(net, meta["norm"], word, a.bias, seed)
-            limit += len(off) >= MAX_POINTS_PER_CHAR * len(word)
-            img = draw(from_offsets(off))
+            strokes, hit_limit = write_word(net, meta["norm"], word, a.bias, seed)
+            limit += hit_limit
+            img = draw(strokes)
             k = min(340 / img.shape[1], 110 / img.shape[0])
             tile = np.full((140, 360, 3), 255, np.uint8)
             small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
@@ -354,7 +355,8 @@ def main():
     c = md.add_parser("train", help="train model A; run the same command again to continue after a stop")
     c.add_argument("--stage", choices=["pretrain", "finetune"], required=True)
     c.add_argument("--steps", type=int, help="stop at this step (default: the stage's value)")
-    c.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="auto")
+    c.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="cpu",
+                   help="cpu: the Apple GPU (mps) runs out of memory on an 8 GB Mac")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_train)
     c = md.add_parser("prep-brush", help="turn the BRUSH zip into pretraining items")

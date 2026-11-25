@@ -18,7 +18,7 @@ WORD_GAP = (0.25, 0.45)  # pitch units between words; shortcut: guessed, measure
 BASELINE_SD = 0.02  # pitch units each word moves up or down; shortcut: guessed, as above
 DOT = 0.02  # pitch units: the model's stray dots are 0-0.01, its short i-stems 0.03 or more
 MARK = 0.1  # pitch units: a stroke smaller than this is a mark (a dot, or the model's short i-stem)
-TRAIL = {"i": 2, ".": 1, ",": 1, "'": 1, '"': 2, ":": 2, ";": 2, "!": 2}  # marks a final character has
+TRAIL = {"i": 2, "j": 1, "-": 1, ".": 1, ",": 1, "'": 1, '"': 2, ":": 2, ";": 2, "!": 2}  # marks a final character has
 DOTS = {"i": 1, "j": 1, ".": 1, ",": 1, ";": 1, ":": 2, "!": 1, "?": 1, "'": 1, '"': 2, "%": 2}
 INK = (140, 60, 30)  # BGR blue ballpoint, as in the notebook tests
 LINE = (200, 200, 200)
@@ -93,16 +93,26 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
     return [s for i, s in enumerate(out) if i not in drop]
 
 
+def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int | None = None
+               ) -> tuple[list[np.ndarray], bool]:
+    """(strokes in pitch units, True if generation stopped at the step limit).
+
+    A space follows the word: without it, generation stops while the pen still draws the last letter
+    (an open o, a g without a tail).
+    """
+    from hw.model.strokes import from_offsets
+    off = generate(net, norm, word + " ", bias, seed)
+    return drop_stray_dots(from_offsets(off), word), len(off) >= MAX_POINTS_PER_CHAR * (len(word) + 1)
+
+
 def write_line(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None
                ) -> list[list[np.ndarray]]:
     """Strokes per word, in pitch units. Each word is generated on its own: the model keeps its place
-    in a single word, but it drops and adds letters in a long line. A space follows each word: without it,
-    generation stops while the pen still draws the last letter (open o, g without a tail)."""
-    from hw.model.strokes import from_offsets
+    in a single word, but it drops and adds letters in a long line."""
     rng = np.random.default_rng(seed)
     words, right = [], 0.0
     for i, w in enumerate(text.split()):
-        strokes = drop_stray_dots(from_offsets(generate(net, norm, w + " ", bias, None if seed is None else seed * 1000 + i)), w)
+        strokes, _ = write_word(net, norm, w, bias, None if seed is None else seed * 1000 + i)
         pts = np.concatenate(strokes)
         gap = rng.uniform(*WORD_GAP) if words else 0.0
         lift = float(np.clip(rng.normal(0, BASELINE_SD), -2 * BASELINE_SD, 2 * BASELINE_SD))
