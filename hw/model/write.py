@@ -16,6 +16,7 @@ GAP_MM = 7.5  # the owner's notebook line gap
 PEN_MM = 0.5  # the owner chose this: a 0.6 mm pen looked heavy
 WORD_GAP = (0.25, 0.45)  # pitch units between words; shortcut: guessed, measure the owner's gaps if they look wrong
 BASELINE_SD = 0.02  # pitch units each word moves up or down; shortcut: guessed, as above
+NEXT_WORD_GAP = 0.3  # pitch units: wider than a gap between letters, about one space
 DOT = 0.02  # pitch units: the model's stray dots are 0-0.01, its short i-stems 0.03 or more
 MARK = 0.1  # pitch units: a stroke smaller than this is a mark (a dot, or the model's short i-stem)
 TRAIL = {"i": 2, "j": 1, "-": 1, ".": 1, ",": 1, "'": 1, '"': 2, ":": 2, ";": 2, "!": 2}  # marks a final character has
@@ -93,6 +94,19 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
     return [s for i, s in enumerate(out) if i not in drop]
 
 
+def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
+    """Cut at the first stroke that starts a word-sized gap right of the strokes before it.
+
+    The space after each word lets the model start the next word; that start belongs to no letter here.
+    """
+    right = strokes[0][:, 0].max()
+    for i, s in enumerate(strokes[1:], 1):
+        if s[:, 0].min() > right + NEXT_WORD_GAP:
+            return strokes[:i]
+        right = max(right, s[:, 0].max())
+    return strokes
+
+
 def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int | None = None
                ) -> tuple[list[np.ndarray], bool]:
     """(strokes in pitch units, True if generation stopped at the step limit).
@@ -102,7 +116,7 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
     """
     from hw.model.strokes import from_offsets
     off = generate(net, norm, word + " ", bias, seed)
-    return drop_stray_dots(from_offsets(off), word), len(off) >= MAX_POINTS_PER_CHAR * (len(word) + 1)
+    return drop_stray_dots(drop_next_word(from_offsets(off)), word), len(off) >= MAX_POINTS_PER_CHAR * (len(word) + 1)
 
 
 def write_line(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None

@@ -117,3 +117,13 @@ def test_final_j_and_hyphen_keep_their_marks():
     mark = np.array([[0.3, -0.05], [0.33, -0.05]], float)
     assert len(drop_stray_dots([letter, mark], "Raj")) == 2
     assert len(drop_stray_dots([letter, mark], "a-")) == 2
+
+
+def test_a_started_next_word_after_the_space_is_removed():
+    from hw.model.write import drop_next_word
+    a = np.array([[-0.12, 0], [0.13, 0.1]], float)
+    dot = np.array([[0.0, -0.2]], float)
+    start = np.array([[1.77, -0.1], [1.93, -0.03]], float)  # run 9: the model began a new word after "a "
+    assert [len(s) for s in drop_next_word([a, dot, start, dot])] == [2, 1]
+    near = np.array([[0.3, 0], [0.5, 0.1]], float)  # a letter after a short pen lift stays
+    assert len(drop_next_word([a, near])) == 2
