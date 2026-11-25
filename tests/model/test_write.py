@@ -81,3 +81,13 @@ def test_line_keeps_vocab_check():
     from hw.model.write import write_line
     with pytest.raises(VocabError, match="₹"):
         write_line(NET, NORM, "pay ₹5")
+
+
+def test_trailing_marks_after_the_last_letter_are_removed():
+    from hw.model.write import drop_stray_dots
+    s_ = np.array([[0, 0], [0.2, -0.15]], float)  # a letter
+    stem, mark = np.array([[-0.2, 0], [-0.2, -0.05]], float), np.array([[0.3, -0.05], [0.33, -0.05]], float)
+    assert len(drop_stray_dots([stem, s_, mark], "is")) == 2  # the mark after "s" goes
+    i_stem, i_dot = np.array([[0.3, 0], [0.3, -0.05]], float), np.array([[0.3, -0.12], [0.32, -0.12]], float)
+    assert len(drop_stray_dots([s_, i_stem, i_dot], "hi")) == 3  # a final "i" keeps its stem and dot
+    assert len(drop_stray_dots([s_, mark, mark + [0.1, 0]], "we.")) == 2  # one full stop, one stray

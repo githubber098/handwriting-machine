@@ -17,6 +17,8 @@ PEN_MM = 0.5  # the owner chose this: a 0.6 mm pen looked heavy
 WORD_GAP = (0.25, 0.45)  # pitch units between words; shortcut: guessed, measure the owner's gaps if they look wrong
 BASELINE_SD = 0.02  # pitch units each word moves up or down; shortcut: guessed, as above
 DOT = 0.02  # pitch units: the model's stray dots are 0-0.01, its short i-stems 0.03 or more
+MARK = 0.1  # pitch units: a stroke smaller than this is a mark (a dot, or the model's short i-stem)
+TRAIL = {"i": 2, ".": 1, ",": 1, "'": 1, '"': 2, ":": 2, ";": 2, "!": 2}  # marks a final character has
 DOTS = {"i": 1, "j": 1, ".": 1, ",": 1, ";": 1, ":": 2, "!": 1, "?": 1, "'": 1, '"': 2, "%": 2}
 INK = (140, 60, 30)  # BGR blue ballpoint, as in the notebook tests
 LINE = (200, 200, 200)
@@ -62,7 +64,11 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
 
 
 def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
-    """Keep only as many dots as the word's characters have (i, j, punctuation), the first ones drawn."""
+    """Remove dots the word's characters do not need.
+
+    1. Keep only as many tiny dots as the word's i, j and punctuation have, the first ones drawn.
+    2. Marks right of the last letter: keep only as many as the word's final i and punctuation have.
+    """
     left = sum(DOTS.get(c, 0) for c in word)
     out = []
     for s in strokes:
@@ -71,7 +77,20 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
                 continue
             left -= 1
         out.append(s)
-    return out or strokes  # a word made only of small strokes, such as "-"
+    out = out or strokes  # a word made only of small strokes, such as "-"
+    big = [s for s in out if np.ptp(s, 0).max() >= MARK]
+    if not big:
+        return out
+    right = max(s[:, 0].max() for s in big)
+    allow = 0
+    for c in reversed(word):
+        if c not in TRAIL:
+            break
+        allow += TRAIL[c]
+    trailing = sorted((i for i, s in enumerate(out) if np.ptp(s, 0).max() < MARK and s[:, 0].min() > right),
+                      key=lambda i: out[i][:, 0].min())
+    drop = set(trailing[allow:])
+    return [s for i, s in enumerate(out) if i not in drop]
 
 
 def write_line(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None
