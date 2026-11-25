@@ -24,6 +24,7 @@ def page_stats(page: np.ndarray, label: dict) -> dict[str, list[float]]:
     ink = ink_mask(page, ruled)
     ys = np.asarray(ruled.ys)
     out: dict[str, list[float]] = {k: [] for k in KEYS}
+    colors = []  # BGR rows of ink pixels in clean words
     lines: dict[int, list] = {}
     for w in label["words"]:
         out["strike"].append(float(STRIKES.index(w["strike"])))
@@ -39,6 +40,7 @@ def page_stats(page: np.ndarray, label: dict) -> dict[str, list[float]]:
             out["thickness"].append(thickness(crop, p))
             out["slant"].append(slant(crop))
             out["baseline_offset"].append(offset)
+            colors.append(page[w["y"]:w["y"] + w["h"], w["x"]:w["x"] + w["w"]][crop])
     for line, words in lines.items():
         words.sort(key=lambda w: (w[0], w[1]))
         # A struck-out word still takes space on the line, so it counts for gaps and margins.
@@ -60,7 +62,9 @@ def page_stats(page: np.ndarray, label: dict) -> dict[str, list[float]]:
             slope, icept = np.polyfit(x, y, 1)
             out["drift_slope"].append(float(slope))
             out["drift_resid"].append(float(np.std(y - (slope * x + icept))))
-    return {k: [float(v) for v in vs] for k, vs in out.items()}
+    result = {k: [float(v) for v in vs] for k, vs in out.items()}
+    result["ink"] = np.concatenate(colors).tolist() if colors else []
+    return result
 
 
 def script_stats(labels_dir: Path, pages_dir: Path) -> dict[str, dict]:
@@ -73,7 +77,7 @@ def script_stats(labels_dir: Path, pages_dir: Path) -> dict[str, dict]:
         page = cv2.imread(str(Path(pages_dir) / label["page"]))
         if page is None:
             raise FileNotFoundError(f"{f.name}: page image {label['page']} is missing")
-        s = result.setdefault(label["script"], {k: [] for k in KEYS} | {"pages": 0})
+        s = result.setdefault(label["script"], {k: [] for k in KEYS} | {"pages": 0, "ink": []})
         for k, vs in page_stats(page, label).items():
             s[k] += vs
         s["pages"] += 1
@@ -82,4 +86,8 @@ def script_stats(labels_dir: Path, pages_dir: Path) -> dict[str, dict]:
         s["words"] = len(codes)
         s["strike_rate"] = sum(c > 0 for c in codes) / len(codes) if codes else 0.0
         s["strike_shapes"] = {name: codes.count(float(i)) for i, name in enumerate(STRIKES) if name}
+        ink = np.array(s.pop("ink"), float).reshape(-1, 3)
+        if len(ink):
+            s["ink_bgr"] = np.median(ink, axis=0).tolist()
+            s["ink_sd"] = float(np.std(ink @ [0.114, 0.587, 0.299]))  # grey level, as cv2 computes it
     return result

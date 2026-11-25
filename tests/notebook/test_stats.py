@@ -76,3 +76,27 @@ def test_left_margin_only_from_a_margin_line(tmp_path):
     _, page, label = _imported(tmp_path, words=_line_of_words())
     assert page_stats(page, {**label, "x0": 10})["left_margin"] == []
     assert page_stats(page, {**label, "x0": 70})["left_margin"] == pytest.approx([0.5], abs=0.1)
+
+
+def test_stats_hold_the_ink_color(tmp_path):
+    import numpy as np
+    from hw.notebook.ink import ink_mask
+    from hw.notebook.page import RuledLines
+    out, page, label = _imported(tmp_path, words=_line_of_words())
+    ink = ink_mask(page, RuledLines(label["ruled_ys"], label["pitch"], 0.0, label["x0"], label["x1"]))
+    rng = np.random.default_rng(0)
+    for i, w in enumerate(label["words"]):
+        box = np.zeros(ink.shape, bool)
+        box[w["y"]:w["y"] + w["h"], w["x"]:w["x"] + w["w"]] = True
+        m = box & ink
+        color = (200, 120, 20) if i == 3 else (150, 70, 40)  # word 3 is struck out: its color must not count
+        page[m] = np.clip(np.array(color) + rng.normal(0, 8, (m.sum(), 1)), 0, 255)
+    label["words"][3]["strike"] = "single"
+    label["checked"] = True
+    import cv2
+    cv2.imwrite(str(out / "pages" / "x.png"), page)
+    (out / "labels" / "x.json").write_text(json.dumps(label))
+    s = script_stats(out / "labels", out / "pages")["roman"]
+    assert s["ink_bgr"] == pytest.approx([150, 70, 40], abs=3)
+    assert s["ink_sd"] == pytest.approx(8, abs=2)
+    assert "ink" not in s  # the raw pixels are not written to stats.json
