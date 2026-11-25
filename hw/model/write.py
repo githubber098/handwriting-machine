@@ -9,13 +9,12 @@ import numpy as np
 import torch
 
 from hw.model.data import encode
+from hw.model.render import Style, Word
 from hw.sessions import load_sessions
 
 MAX_POINTS_PER_CHAR = 60
 GAP_MM = 7.5  # the owner's notebook line gap
 PEN_MM = 0.5  # the owner chose this: a 0.6 mm pen looked heavy
-WORD_GAP = (0.25, 0.45)  # pitch units between words; shortcut: guessed, measure the owner's gaps if they look wrong
-BASELINE_SD = 0.02  # pitch units each word moves up or down; shortcut: guessed, as above
 NEXT_WORD_GAP = 0.3  # pitch units: wider than a gap between letters, about one space
 DOT = 0.02  # pitch units: the model's stray dots are 0-0.01, its short i-stems 0.03 or more
 MARK = 0.1  # pitch units: a stroke smaller than this is a mark (a dot, or the model's short i-stem)
@@ -119,19 +118,24 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
     return drop_stray_dots(drop_next_word(from_offsets(off)), word), len(off) >= MAX_POINTS_PER_CHAR * (len(word) + 1)
 
 
-def write_line(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None
-               ) -> list[list[np.ndarray]]:
-    """Strokes per word, in pitch units. Each word is generated on its own: the model keeps its place
-    in a single word, but it drops and adds letters in a long line."""
+def write_line(net, norm: list[float], text: str, bias: float, seed: int | None, style: Style) -> list[Word]:
+    """Words in pitch units with the ruled line at y = 0. Each word is generated on its own: the model
+    keeps its place in a single word, but it drops and adds letters in a long line.
+
+    Size and slant come from the calibration; pen width, gap and baseline offset are notebook samples.
+    """
+    from hw.model.calibrate import shear
     rng = np.random.default_rng(seed)
     words, right = [], 0.0
     for i, w in enumerate(text.split()):
-        strokes, _ = write_word(net, norm, w, bias, None if seed is None else seed * 1000 + i)
+        strokes, hit = write_word(net, norm, w, bias, None if seed is None else seed * 1000 + i)
+        strokes = shear([s * style.x_scale for s in strokes], style.shear_deg)
+        width = float(rng.choice(style.thickness))
+        gap = float(rng.choice(style.gap)) + (words[-1].width + width) / 2 if words else 0.0  # ink edge to ink edge
+        offset = float(rng.choice(style.baseline_offset))
         pts = np.concatenate(strokes)
-        gap = rng.uniform(*WORD_GAP) if words else 0.0
-        lift = float(np.clip(rng.normal(0, BASELINE_SD), -2 * BASELINE_SD, 2 * BASELINE_SD))
-        shift = np.array([right + gap - pts[:, 0].min(), lift - np.percentile(pts[:, 1], 80)])
-        words.append([s + shift for s in strokes])
+        shift = np.array([right + gap - pts[:, 0].min(), offset - np.percentile(pts[:, 1], 80)])
+        words.append(Word([s + shift for s in strokes], width, hit))
         right = pts[:, 0].max() + shift[0]
     return words
 

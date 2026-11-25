@@ -1,0 +1,70 @@
+"""Draw model A's words in the notebook style (spec 6.2, 6.3).
+
+Owner decision (2026-11-25): the pen width is constant along a word, sampled per word from the notebook
+thickness values. Model A has no pressure or speed output.
+"""
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+PAPER = 255
+LINE = (200, 200, 200)
+
+
+class StyleError(ValueError):
+    pass
+
+
+@dataclass
+class Style:
+    thickness: np.ndarray        # notebook pen widths, pitch units
+    gap: np.ndarray              # notebook word gaps, ink edge to ink edge, pitch units
+    baseline_offset: np.ndarray  # notebook baseline offsets, pitch units, positive below the ruled line
+    ink_bgr: tuple[float, float, float]
+    ink_sd: float                # grey-level spread of the ink pixels, 0-255
+    x_scale: float = 1.0
+    shear_deg: float = 0.0
+
+
+@dataclass
+class Word:
+    strokes: list[np.ndarray]  # pitch units, the ruled line at y = 0
+    width: float               # pen width, pitch units
+    hit_limit: bool = False    # generation stopped at the step limit
+
+
+def load_style(stats: Path, calibration: Path) -> Style:
+    stats = Path(stats)
+    data = json.loads(stats.read_text()) if stats.exists() else {}
+    r = data.get("roman")
+    if not r or "ink_bgr" not in r:
+        raise StyleError("no Roman notebook stats with the ink color. Run: uv run python -m hw notebook stats")
+    cal = json.loads(Path(calibration).read_text()) if Path(calibration).exists() else {}
+    return Style(np.array(r["thickness"], float), np.array(r["gap"], float), np.array(r["baseline_offset"], float),
+                 tuple(r["ink_bgr"]), float(r["ink_sd"]), cal.get("x_scale", 1.0), cal.get("shear_deg", 0.0))
+
+
+def render(words: list[Word], style: Style, seed: int | None, pitch_px: int = 156) -> np.ndarray:
+    """BGR image: the words in the notebook ink color and grain, with the ruled line at y = 0."""
+    pts = np.concatenate([s for w in words for s in w.strokes] + [np.zeros((1, 2))]) * pitch_px
+    pad = pitch_px
+    x0, y0 = pts.min(0) - pad
+    w, h = (pts.max(0) - pts.min(0)).astype(int) + 2 * pad
+    img = np.full((h, w, 3), PAPER, np.float32)
+    cv2.line(img, (0, int(-y0)), (w, int(-y0)), LINE, 1)
+    alpha = np.zeros((h, w), np.uint8)
+    for word in words:
+        pen = max(1, round(word.width * pitch_px) - 1)  # cv2 draws about one pixel wider than asked
+        for s in word.strokes:
+            p = np.round(s * pitch_px - [x0, y0]).astype(np.int32)
+            if len(p) == 1:
+                cv2.circle(alpha, tuple(int(v) for v in p[0]), max(1, pen // 2), 255, -1, cv2.LINE_AA)
+            else:
+                cv2.polylines(alpha, [p], False, 255, pen, cv2.LINE_AA)
+    grain = cv2.GaussianBlur(np.random.default_rng(seed).normal(0, style.ink_sd, (h, w)).astype(np.float32), (0, 0), 1)
+    ink = np.array(style.ink_bgr, np.float32) + grain[..., None]
+    a = (alpha.astype(np.float32) / 255)[..., None]
+    return np.clip(img * (1 - a) + ink * a, 0, 255).astype(np.uint8)

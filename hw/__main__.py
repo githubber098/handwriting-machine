@@ -291,33 +291,48 @@ def _writer(a):
     return load_model(a.ckpt)
 
 
+def _style():
+    from hw.model.render import StyleError, load_style
+    try:
+        style = load_style(ROOT / "data/notebook/stats.json", MODEL / "calibration.json")
+    except StyleError as e:
+        sys.exit(f"Error: {e}")
+    if not (MODEL / "calibration.json").exists():
+        print("No calibration: run uv run python -m hw model calibrate")
+    return style
+
+
 def cmd_write(a):
     import cv2
     from hw.model.data import VocabError
-    from hw.model.write import draw, write_line
+    from hw.model.render import render
+    from hw.model.write import write_line
     if not a.text.split():
         sys.exit("Error: no text to write")
+    style = _style()
     net, meta = _writer(a)
     try:
-        words = write_line(net, meta["norm"], a.text, a.bias, a.seed)
+        words = write_line(net, meta["norm"], a.text, a.bias, a.seed, style)
     except VocabError as e:
         sys.exit(f"Error: {e}")
-    cv2.imwrite(str(a.out), draw([s for w in words for s in w]))
+    cv2.imwrite(str(a.out), render(words, style, a.seed))
     print(f"Saved {a.out}")
 
 
 def cmd_model_sheet(a):
     import cv2
     import numpy as np
-    from hw.model.write import draw, sheet_words, write_word
+    from hw.model.render import render
+    from hw.model.write import sheet_words, write_line
+    style = _style()
     net, meta = _writer(a)
     tiles, limit = [], 0
     for word in sheet_words(a.sessions):
         row = []
         for seed in range(3):
-            strokes, hit_limit = write_word(net, meta["norm"], word, a.bias, seed)
-            limit += hit_limit
-            img = draw(strokes)
+            words = write_line(net, meta["norm"], word, a.bias, seed, style)
+            limit += words[0].hit_limit
+            img = render(words, style, seed)
             k = min(340 / img.shape[1], 110 / img.shape[0])
             tile = np.full((140, 360, 3), 255, np.uint8)
             small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)

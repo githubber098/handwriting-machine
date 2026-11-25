@@ -1,0 +1,68 @@
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from hw.model.data import VOCAB
+from hw.model.net import Synthesis
+from hw.model.render import Style, StyleError, Word, load_style, render
+from hw.model.write import write_line
+from hw.notebook.measure import thickness
+
+NORM = [0.0, 0.0, 1.0, 1.0]
+torch.manual_seed(0)
+NET = Synthesis(len(VOCAB) + 1, hidden=8, k=2, m=2)  # untrained
+STYLE = Style(thickness=np.array([0.07]), gap=np.array([0.8]), baseline_offset=np.array([-0.09]),
+              ink_bgr=(95.0, 67.0, 64.0), ink_sd=8.0)
+
+
+def _stats(tmp_path):
+    f = tmp_path / "stats.json"
+    f.write_text(json.dumps({"roman": {"thickness": [0.07], "gap": [0.8], "baseline_offset": [-0.09],
+                                       "ink_bgr": [95, 67, 64], "ink_sd": 8.0}}))
+    return f
+
+
+def test_missing_stats_names_the_command(tmp_path):
+    with pytest.raises(StyleError, match="notebook stats"):
+        load_style(tmp_path / "none.json", tmp_path / "cal.json")
+    (tmp_path / "k.json").write_text(json.dumps({"kannada": {}}))
+    with pytest.raises(StyleError, match="notebook stats"):
+        load_style(tmp_path / "k.json", tmp_path / "cal.json")
+
+
+def test_no_calibration_means_no_change(tmp_path):
+    s = load_style(_stats(tmp_path), tmp_path / "none.json")
+    assert s.x_scale == 1.0 and s.shear_deg == 0.0 and s.ink_bgr == (95, 67, 64)
+    (tmp_path / "cal.json").write_text(json.dumps({"x_scale": 1.2, "shear_deg": -3.0}))
+    s = load_style(_stats(tmp_path), tmp_path / "cal.json")
+    assert s.x_scale == 1.2 and s.shear_deg == -3.0
+
+
+def test_gaps_and_offsets_come_from_the_notebook():
+    words = write_line(NET, NORM, "ab cd ef gh", 1.0, 0, STYLE)
+    for l, r in zip(words, words[1:]):
+        edge = np.concatenate(r.strokes)[:, 0].min() - np.concatenate(l.strokes)[:, 0].max() - (l.width + r.width) / 2
+        assert edge == pytest.approx(0.8, abs=0.01)
+    for w in words:
+        assert np.percentile(np.concatenate(w.strokes)[:, 1], 80) == pytest.approx(-0.09, abs=0.01)
+        assert w.width == 0.07
+
+
+def test_render_width_is_the_word_width():
+    img = render([Word([np.array([[0, 0], [2, 0]], float)], 0.07)], STYLE, seed=0)
+    ink = (img[:, :, 0].astype(int) - img[:, :, 2]) > 15  # blue ink; the grey ruled line has no color
+    assert thickness(ink, 156) == pytest.approx(0.07, rel=0.1)
+
+
+def test_render_uses_the_ink_color():
+    img = render([Word([np.array([[0, 0], [2, 0]], float)], 0.07)], STYLE, seed=0)
+    core = img[(img[:, :, 0].astype(int) - img[:, :, 2]) > 25]
+    assert np.median(core, axis=0) == pytest.approx([95, 67, 64], abs=5)
+
+
+def test_same_seed_same_image():
+    a = render(write_line(NET, NORM, "ab cd", 1.0, 3, STYLE), STYLE, 3)
+    b = render(write_line(NET, NORM, "ab cd", 1.0, 3, STYLE), STYLE, 3)
+    assert np.array_equal(a, b)

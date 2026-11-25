@@ -6,11 +6,14 @@ import torch
 
 from hw.model.data import VOCAB, VocabError
 from hw.model.net import Synthesis
+from hw.model.render import Style
 from hw.model.write import MAX_POINTS_PER_CHAR, SHEET_WORDS, draw, generate, sheet_words
 
 NORM = [0.0, 0.0, 1.0, 1.0]
 torch.manual_seed(0)
 NET = Synthesis(len(VOCAB) + 1, hidden=8, k=2, m=2)  # untrained
+STYLE = Style(thickness=np.array([0.06, 0.08]), gap=np.array([0.5, 0.9]), baseline_offset=np.array([-0.1, 0.0]),
+              ink_bgr=(95.0, 67.0, 64.0), ink_sd=8.0)
 
 
 def test_generation_always_ends():
@@ -58,13 +61,13 @@ def test_default_pen_is_0_5_mm_on_a_7_5_mm_line_gap():
 
 
 
-def test_line_gaps_and_baselines_vary_but_repeat_with_the_seed():
+def test_line_gaps_vary_but_repeat_with_the_seed():
     from hw.model.write import write_line
-    words = write_line(NET, NORM, "ab cd ef gh ij", seed=0)
-    gaps = [np.concatenate(r)[:, 0].min() - np.concatenate(l)[:, 0].max() for l, r in zip(words, words[1:])]
-    assert len(words) == 5 and all(0.25 <= g <= 0.45 for g in gaps) and len(set(np.round(gaps, 4))) > 1
-    again = write_line(NET, NORM, "ab cd ef gh ij", seed=0)
-    assert all(np.array_equal(a, b) for w, v in zip(words, again) for a, b in zip(w, v))
+    words = write_line(NET, NORM, "ab cd ef gh ij", 1.0, 0, STYLE)
+    gaps = [np.concatenate(r.strokes)[:, 0].min() - np.concatenate(l.strokes)[:, 0].max() for l, r in zip(words, words[1:])]
+    assert len(words) == 5 and len(set(np.round(gaps, 4))) > 1
+    again = write_line(NET, NORM, "ab cd ef gh ij", 1.0, 0, STYLE)
+    assert all(np.array_equal(a, b) for w, v in zip(words, again) for a, b in zip(w.strokes, v.strokes))
 
 
 def test_stray_dots_are_removed_but_real_dots_stay():
@@ -80,7 +83,7 @@ def test_stray_dots_are_removed_but_real_dots_stay():
 def test_line_keeps_vocab_check():
     from hw.model.write import write_line
     with pytest.raises(VocabError, match="₹"):
-        write_line(NET, NORM, "pay ₹5")
+        write_line(NET, NORM, "pay ₹5", 1.0, 0, STYLE)
 
 
 def test_trailing_marks_after_the_last_letter_are_removed():
@@ -98,7 +101,7 @@ def test_each_word_is_generated_with_a_trailing_space(monkeypatch):
     seen = []
     real = w.generate
     monkeypatch.setattr(w, "generate", lambda net, norm, text, *a: seen.append(text) or real(net, norm, text, *a))
-    w.write_line(NET, NORM, "to go", seed=0)
+    w.write_line(NET, NORM, "to go", 1.0, 0, STYLE)
     assert seen == ["to ", "go "]  # the stop point falls after the space, so the last letter is finished
 
 
