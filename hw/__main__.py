@@ -329,6 +329,32 @@ def cmd_model_sheet(a):
     print(f"Saved {a.out}. {limit} of {3 * len(tiles)} tries stopped at the step limit (0 is correct).")
 
 
+def cmd_model_calibrate(a):
+    import json
+    import numpy as np
+    from hw.model.calibrate import calibrate, measure_word, shear
+    from hw.model.write import sheet_words, write_word
+    if not a.stats.exists() or "roman" not in json.loads(a.stats.read_text()):
+        sys.exit("Error: no Roman notebook stats. Run: uv run python -m hw notebook stats")
+    target = json.loads(a.stats.read_text())["roman"]
+    net, meta = _writer(a)
+    words = [write_word(net, meta["norm"], w, a.bias, seed)[0] for w in sheet_words(a.sessions) for seed in range(3)]
+    before = [measure_word(w) for w in words]
+    try:
+        c = calibrate(before, target)
+    except ValueError as e:
+        sys.exit(f"Error: {e}")
+    after = [measure_word(shear([s * c["x_scale"] for s in w], c["shear_deg"])) for w in words]
+    med = lambda m: np.nanmedian([v for v in m if v[0] > 0], axis=0).tolist()  # noqa: E731
+    c |= {"target": [float(np.median(target["x_height"])), float(np.median(target["slant"]))],
+          "measured": med(before), "after": med(after)}
+    a.out.write_text(json.dumps(c, indent=1))
+    print(f"{'':10}{'notebook':>10}{'before':>10}{'after':>10}")
+    for i, name in enumerate(("x-height", "slant")):
+        print(f"{name:10}{c['target'][i]:10.3f}{c['measured'][i]:10.3f}{c['after'][i]:10.3f}")
+    print(f"Size x{c['x_scale']:.2f}, shear {c['shear_deg']:+.1f} degrees. Saved {a.out}")
+
+
 def main():
     p = argparse.ArgumentParser(prog="hw")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -370,10 +396,15 @@ def main():
     c.add_argument("--out", type=Path, default=MODEL / "sheet.png")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_sheet)
+    c = md.add_parser("calibrate", help="match the model's letter size and slant to the notebook")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.add_argument("--stats", type=Path, default=ROOT / "data/notebook/stats.json")
+    c.add_argument("--out", type=Path, default=MODEL / "calibration.json")
+    c.set_defaults(f=cmd_model_calibrate)
     c = sub.add_parser("write", help="write one word with model A as a PNG")
     c.add_argument("text"); c.add_argument("--out", type=Path, default=Path("word.png"))
     c.add_argument("--seed", type=int); c.set_defaults(f=cmd_write)
-    for c in (md.choices["sheet"], sub.choices["write"]):
+    for c in (md.choices["sheet"], md.choices["calibrate"], sub.choices["write"]):
         c.add_argument("--bias", type=float, default=1.0, help="higher is neater and less varied")
         c.add_argument("--ckpt", type=Path, default=MODEL / "finetune.best.ckpt")
     c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")
