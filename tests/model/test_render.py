@@ -66,3 +66,15 @@ def test_same_seed_same_image():
     a = render(write_line(NET, NORM, "ab cd", 1.0, 3, STYLE), STYLE, 3)
     b = render(write_line(NET, NORM, "ab cd", 1.0, 3, STYLE), STYLE, 3)
     assert np.array_equal(a, b)
+
+
+def test_style_drops_extreme_notebook_values(tmp_path):
+    # Wrong word boxes give gaps of -3 or 16 line gaps and offsets of a whole line; those words float away.
+    f = tmp_path / "stats.json"
+    mid = list(np.linspace(0.5, 1.0, 98))
+    f.write_text(json.dumps({"roman": {"thickness": [0.02] + [0.07] * 98 + [0.12], "gap": [-3.0] + mid + [16.0],
+                                       "baseline_offset": [-3.5] + [-0.09] * 98 + [3.5],
+                                       "ink_bgr": [95, 67, 64], "ink_sd": 8.0}}))
+    s = load_style(f, tmp_path / "none.json")
+    assert s.gap.min() >= 0.5 and s.gap.max() <= 1.0 and set(s.thickness) == {0.07}
+    assert set(s.baseline_offset) == {-0.09}
