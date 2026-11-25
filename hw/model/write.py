@@ -122,7 +122,7 @@ def write_line(net, norm: list[float], text: str, bias: float, seed: int | None,
     """Words in pitch units with the ruled line at y = 0. Each word is generated on its own: the model
     keeps its place in a single word, but it drops and adds letters in a long line.
 
-    Size and slant come from the calibration; pen width, gap and baseline offset are notebook samples.
+    Size and slant come from the calibration; the pen width of each stroke, the gap and the baseline offset are notebook samples.
     """
     from hw.model.calibrate import shear, word_baseline
     rng = np.random.default_rng(seed)
@@ -130,12 +130,12 @@ def write_line(net, norm: list[float], text: str, bias: float, seed: int | None,
     for i, w in enumerate(text.split()):
         strokes, hit = write_word(net, norm, w, bias, None if seed is None else seed * 1000 + i)
         strokes = shear([s * style.x_scale for s in strokes], style.shear_deg)
-        width = float(rng.choice(style.thickness))
-        gap = float(rng.choice(style.gap)) + (words[-1].width + width) / 2 if words else 0.0  # ink edge to ink edge
+        widths = [float(v) for v in rng.choice(style.thickness, len(strokes))]
+        gap = float(rng.choice(style.gap)) + (np.mean(words[-1].widths) + np.mean(widths)) / 2 if words else 0.0  # ink edges
         offset = float(rng.choice(style.baseline_offset))
         pts = np.concatenate(strokes)
         shift = np.array([right + gap - pts[:, 0].min(), offset - word_baseline(strokes)])
-        words.append(Word([s + shift for s in strokes], width, hit))
+        words.append(Word([s + shift for s in strokes], widths, hit))
         right = pts[:, 0].max() + shift[0]
     return words
 

@@ -44,21 +44,21 @@ def test_no_calibration_means_no_change(tmp_path):
 def test_gaps_and_offsets_come_from_the_notebook():
     words = write_line(NET, NORM, "ab cd ef gh", 1.0, 0, STYLE)
     for l, r in zip(words, words[1:]):
-        edge = np.concatenate(r.strokes)[:, 0].min() - np.concatenate(l.strokes)[:, 0].max() - (l.width + r.width) / 2
+        edge = np.concatenate(r.strokes)[:, 0].min() - np.concatenate(l.strokes)[:, 0].max() - (np.mean(l.widths) + np.mean(r.widths)) / 2
         assert edge == pytest.approx(0.8, abs=0.01)
     for w in words:
         assert word_baseline(w.strokes) == pytest.approx(-0.09, abs=0.015)
-        assert w.width == 0.07
+        assert w.widths == [0.07] * len(w.strokes)
 
 
 def test_render_width_is_the_word_width():
-    img = render([Word([np.array([[0, 0], [2, 0]], float)], 0.07)], STYLE, seed=0)
+    img = render([Word([np.array([[0, 0], [2, 0]], float)], [0.07])], STYLE, seed=0)
     ink = (img[:, :, 0].astype(int) - img[:, :, 2]) > 15  # blue ink; the grey ruled line has no color
     assert thickness(ink, 156) == pytest.approx(0.07, rel=0.1)
 
 
 def test_render_uses_the_ink_color():
-    img = render([Word([np.array([[0, 0], [2, 0]], float)], 0.07)], STYLE, seed=0)
+    img = render([Word([np.array([[0, 0], [2, 0]], float)], [0.07])], STYLE, seed=0)
     core = img[(img[:, :, 0].astype(int) - img[:, :, 2]) > 25]
     assert np.median(core, axis=0) == pytest.approx([95, 67, 64], abs=5)
 
@@ -95,3 +95,12 @@ def test_descender_words_sit_on_their_baseline(monkeypatch):
     monkeypatch.setattr(w, "write_word", lambda *a: ([s.copy() for s in N + P], False))
     [word] = w.write_line(NET, NORM, "np", 1.0, 0, STYLE)
     assert word_baseline(word.strokes) == pytest.approx(-0.09, abs=0.015)
+
+
+def test_pen_width_changes_from_stroke_to_stroke():
+    # One width per word made whole words lighter or heavier, which looks generated (owner, 2026-11-26).
+    style = Style(thickness=np.array([0.05, 0.06, 0.07]), gap=np.array([0.5]), baseline_offset=np.array([0.0]),
+                  ink_bgr=(95.0, 67.0, 64.0), ink_sd=8.0)
+    words = write_line(NET, NORM, "abcdef ghijkl", 1.0, 0, style)
+    assert all(len(w.widths) == len(w.strokes) for w in words)
+    assert any(len(set(w.widths)) > 1 for w in words if len(w.strokes) > 1)

@@ -1,7 +1,7 @@
 """Draw model A's words in the notebook style (spec 6.2, 6.3).
 
-Owner decision (2026-11-25): the pen width is constant along a word, sampled per word from the notebook
-thickness values. Model A has no pressure or speed output.
+Owner decisions: the pen width is constant along a stroke (2026-11-25) and changes from stroke to stroke
+(2026-11-26), sampled from the notebook thickness values; one width per word looked generated. Model A has no pressure or speed output.
 """
 import json
 from dataclasses import dataclass
@@ -45,7 +45,7 @@ class Style:
 @dataclass
 class Word:
     strokes: list[np.ndarray]  # pitch units, the ruled line at y = 0
-    width: float               # pen width, pitch units
+    widths: list[float]        # pen width of each stroke, pitch units
     hit_limit: bool = False    # generation stopped at the step limit
 
 
@@ -71,8 +71,8 @@ def render(words: list[Word], style: Style, seed: int | None, pitch_px: int = 15
     cv2.line(img, (0, int(-y0)), (w, int(-y0)), LINE, 1)
     alpha = np.zeros((h, w), np.uint8)
     for word in words:
-        pen = max(1, round(word.width * pitch_px) - 1)  # cv2 draws about one pixel wider than asked
-        for s in word.strokes:
+        for s, width in zip(word.strokes, word.widths):
+            pen = max(1, round(width * pitch_px) - 1)  # cv2 draws about one pixel wider than asked
             p = np.round(s * pitch_px - [x0, y0]).astype(np.int32)
             if len(p) == 1:
                 cv2.circle(alpha, tuple(int(v) for v in p[0]), max(1, pen // 2), 255, -1, cv2.LINE_AA)
