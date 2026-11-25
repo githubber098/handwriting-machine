@@ -120,16 +120,34 @@ uv run python -m hw model train --stage finetune --device cpu
 
 The fine-tune continues from `data/model/finetune.ckpt` if that file exists. To train again after you write more samples, first move `finetune.ckpt`, `finetune.best.ckpt` and `finetune.log` out of `data/model/`.
 
+### Match the notebook (after each fine-tune)
+
+`write` takes letter size, slant, pen width, ink color, word gaps and baselines from your notebook. Do these steps after you check notebook pages, and again after each fine-tune.
+
+1. Measure the notebook pages (see "Measure the notebook pages"):
+
+```bash
+uv run python -m hw notebook stats
+```
+
+2. Match the model's letter size and slant to the notebook (about 10 seconds):
+
+```bash
+uv run python -m hw model calibrate
+```
+
+It shows the notebook value, the model value before, and the model value after, for x-height and slant.
+
 ### Write
 
 ```bash
 uv run python -m hw write "This is a test." --seed 0 --out test.png
 ```
 
-- The model writes each word separately, then puts the words on one line with varied gaps and baselines.
+- The model writes each word separately, then puts the words on one line.
+- Each word gets its pen width, its gap and its baseline offset from your notebook values. Rare extreme values (the lowest 5% and the highest 5%) are not used.
 - `--bias` sets how neat the writing is. The default is 1. Use `--bias 2` for fewer letter errors and less variety.
 - `--seed` gives the same result each time. Without it, each run is different.
-- The pen is 0.5 mm on a 7.5 mm line gap.
 
 To check many words at once (20 words, 3 tries each):
 
