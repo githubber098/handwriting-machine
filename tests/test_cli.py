@@ -138,3 +138,12 @@ def test_write_with_no_text_is_a_clear_error(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["hw", "write", "   "])
     with pytest.raises(SystemExit, match="no text"):
         m.main()
+
+
+def test_write_refuses_more_than_one_line_of_words(monkeypatch):
+    import sys
+    import pytest
+    import hw.__main__ as m
+    monkeypatch.setattr(sys, "argv", ["hw", "write", " ".join(["word"] * 31)])
+    with pytest.raises(SystemExit, match="30 words"):
+        m.main()

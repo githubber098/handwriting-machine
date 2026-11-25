@@ -291,6 +291,9 @@ def _writer(a):
     return load_model(a.ckpt)
 
 
+MAX_WORDS = 30
+
+
 def _style():
     from hw.model.render import StyleError, load_style
     try:
@@ -309,6 +312,8 @@ def cmd_write(a):
     from hw.model.write import write_line
     if not a.text.split():
         sys.exit("Error: no text to write")
+    if len(a.text.split()) > MAX_WORDS:  # a long text makes one very wide image and uses GBs of memory
+        sys.exit(f"Error: write takes one line of at most {MAX_WORDS} words. Pages come in plan 5.")
     style = _style()
     net, meta = _writer(a)
     try:
@@ -416,7 +421,7 @@ def main():
     c.add_argument("--stats", type=Path, default=ROOT / "data/notebook/stats.json")
     c.add_argument("--out", type=Path, default=MODEL / "calibration.json")
     c.set_defaults(f=cmd_model_calibrate)
-    c = sub.add_parser("write", help="write one word with model A as a PNG")
+    c = sub.add_parser("write", help="write one line (at most 30 words) with model A as a PNG")
     c.add_argument("text"); c.add_argument("--out", type=Path, default=Path("word.png"))
     c.add_argument("--seed", type=int); c.set_defaults(f=cmd_write)
     for c in (md.choices["sheet"], md.choices["calibrate"], sub.choices["write"]):
