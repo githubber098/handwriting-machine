@@ -114,3 +114,10 @@ def test_one_cut_crosses_all_struck_words():
     assert len(cut.strokes) == 1
     assert left(cut) < left(words[0]) and right(cut) > right(words[-1])
     assert -0.5 <= base(cut) <= 0.0  # through the letters of its own line
+
+
+def test_a_run_of_struck_words_gets_a_single_cut():
+    # Two cuts across a run of words looked wrong (owner, 2026-11-26).
+    for shape in ("double", "z"):
+        [page] = layout([Edit([box(), box()], [], shape=shape)], style(), np.random.default_rng(0))
+        assert len(page[2].strokes) == 1 and len(page[2].strokes[0]) == 6  # one straight hand-drawn line

@@ -118,7 +118,8 @@ def layout(words: list[Word | Edit | None], style: Style, rng: np.random.Generat
             if item.shape:  # one cut across the whole run, drawn relative to the line's ruled line
                 from hw.model.strike import strike
                 run = Word([s - [0, k] for w in struck for s in w.strokes], [v for w in struck for v in w.widths])
-                cut = strike(run, item.shape, rng)
+                shape = item.shape if len(struck) == 1 else "single"  # two cuts across a run looked wrong (owner)
+                cut = strike(run, shape, rng)
                 n = len(run.strokes)
                 pages[-1].append(Word([s + [0, k] for s in cut.strokes[n:]], cut.widths[n:]))
             run_lo, run_hi = min(_ends(w)[0] for w in struck), max(_ends(w)[1] for w in struck)
