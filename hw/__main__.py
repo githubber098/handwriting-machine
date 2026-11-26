@@ -342,6 +342,66 @@ def cmd_write(a):
     print(f"Saved {a.out}")
 
 
+def cmd_page(a):
+    import cv2
+    import numpy as np
+    from hw.model import write
+    from hw.model.data import VocabError
+    from hw.model.page import MAX_PAGES, NEAT_SIZE, WORDS_PER_PAGE, Edit, layout, tokens
+    from hw.model.render import render_page
+    from hw.model.strike import Drafts, pick_shape, plan_edits, strike
+    f = Path(a.text)
+    text = f.read_text(encoding="utf-8") if f.suffix == ".txt" and f.is_file() else a.text
+    toks = tokens(text)
+    n = sum(t is not None for t in toks)
+    if not n:
+        sys.exit("Error: no text to write")
+    if n > MAX_PAGES * WORDS_PER_PAGE:  # each word takes model time and memory; stop before the model loads
+        sys.exit(f"Error: {n} words is more than {MAX_PAGES} pages (about {MAX_PAGES * WORDS_PER_PAGE} words)")
+    style = _style()
+    strikes = not (a.neat or a.no_strikes)
+    corpus = ROOT / "data/corpus/roman.txt"
+    if strikes and not corpus.exists():
+        print("No corpus, so no strike-outs. Run: uv run python -m hw corpus")
+        strikes = False
+    rng = np.random.default_rng(a.seed)
+    plan = plan_edits(toks, style, Drafts.train(corpus.read_text(encoding="utf-8")) if strikes else None, rng, strikes)
+    net, meta = _writer(a)
+    size = NEAT_SIZE if a.neat else 1.0
+    count = [0]
+
+    def word(t: str):
+        count[0] += 1
+        seed = None if a.seed is None else a.seed * 1000 + count[0]
+        return write.make_word(net, meta["norm"], t, a.bias, seed, style, rng, size)
+
+    items, i, struck = [], 0, 0
+    try:
+        while i < len(plan):
+            t = plan[i]
+            if isinstance(t, tuple):
+                shape = pick_shape(style, rng)
+                drafts = [strike(word(d), shape, rng) for d in t[1]]
+                struck += len(drafts)
+                if t[0] == "above":
+                    above = [word(x) for x in plan[i + 1:i + 1 + t[2]]]
+                    items.append(Edit(drafts, above))
+                    i += 1 + t[2]
+                    continue
+                items.append(Edit(drafts, [], tight=t[0] == "start"))
+            else:
+                items.append(None if t is None else word(t))
+            i += 1
+    except VocabError as e:
+        sys.exit(f"Error: {e}")
+    pages = layout(items, style, rng, a.neat)
+    for k, page in enumerate(pages, 1):
+        out = a.out if k == 1 else a.out.with_name(f"{a.out.stem}-{k}{a.out.suffix}")
+        cv2.imwrite(str(out), render_page(page, style, None if a.seed is None else a.seed * 100 + k))
+        print(f"Saved {out}")
+    print(f"{struck} struck-out words")
+
+
 def cmd_model_sheet(a):
     import cv2
     import numpy as np
@@ -445,7 +505,11 @@ def main():
     c = sub.add_parser("write", help="write one line (at most 30 words) with model A as a PNG")
     c.add_argument("text"); c.add_argument("--out", type=Path, default=Path("word.png"))
     c.add_argument("--seed", type=int); c.set_defaults(f=cmd_write)
-    for c in (md.choices["sheet"], md.choices["calibrate"], sub.choices["write"]):
+    c = sub.add_parser("page", help="write a text or a .txt file as notebook pages (PNG), at most 5 pages")
+    c.add_argument("text", help="the text, or a path to a .txt file"); c.add_argument("--out", type=Path, default=Path("page.png"))
+    c.add_argument("--seed", type=int); c.add_argument("--neat", action="store_true", help="even gaps, bigger letters, no strike-outs")
+    c.add_argument("--no-strikes", action="store_true", help="write no strike-outs"); c.set_defaults(f=cmd_page)
+    for c in (md.choices["sheet"], md.choices["calibrate"], sub.choices["write"], sub.choices["page"]):
         c.add_argument("--bias", type=float, default=1.0, help="higher is neater and less varied")
         c.add_argument("--ckpt", type=Path, default=MODEL / "finetune.best.ckpt")
     c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")

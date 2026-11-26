@@ -143,3 +143,21 @@ def test_make_word_starts_at_zero(monkeypatch):
     b = w.make_word(NET, NORM, "np", 1.0, 0, STYLE, rng, size=1.05)
     width = lambda word: np.ptp(np.concatenate(word.strokes)[:, 0])
     assert width(b) == pytest.approx(1.05 * width(a), rel=1e-6)
+
+
+def test_page_has_the_notebook_size():
+    from hw.model.page import LINE_WIDTH, LINES, MARGIN, TOP
+    from hw.model.render import LINE, render_page
+    img = render_page([], STYLE, 0, pitch_px=40)
+    assert img.shape == ((TOP + LINES + 1) * 40, (MARGIN + LINE_WIDTH) * 40, 3)
+    column = img[:, img.shape[1] - 5]
+    assert (column == LINE).all(1).sum() == LINES
+    row = img[int((TOP + LINES / 2 + 0.5) * 40)]
+    assert (row == LINE).all(1).sum() == 1  # the margin line
+
+
+def test_same_seed_same_page():
+    from hw.model.render import render_page
+    words = [Word([np.array([[0, 0], [1.0, -0.4], [2.0, 0]]) + [1, 3]], [0.07])]
+    assert (render_page(words, STYLE, 3, 40) == render_page(words, STYLE, 3, 40)).all()
+    assert (render_page(words, STYLE, 3, 40) < 200).any()

@@ -69,19 +69,15 @@ def load_style(stats: Path, calibration: Path) -> Style:
                  _middle(r["drift_slope"]), float(r["strike_rate"]), dict(r["strike_shapes"]))
 
 
-def render(words: list[Word], style: Style, seed: int | None, pitch_px: int = 156) -> np.ndarray:
-    """BGR image: the words in the notebook ink color and grain, with the ruled line at y = 0."""
-    pts = np.concatenate([s for w in words for s in w.strokes] + [np.zeros((1, 2))]) * pitch_px
-    pad = pitch_px
-    x0, y0 = pts.min(0) - pad
-    w, h = (pts.max(0) - pts.min(0)).astype(int) + 2 * pad
-    img = np.full((h, w, 3), PAPER, np.float32)
-    cv2.line(img, (0, int(-y0)), (w, int(-y0)), LINE, 1)
+def _paint(img: np.ndarray, words: list[Word], style: Style, seed: int | None, x0: float, y0: float,
+           pitch_px: int) -> np.ndarray:
+    """img with the words drawn in the notebook ink color and grain; (x0, y0) is the pixel of the origin."""
+    h, w = img.shape[:2]
     alpha = np.zeros((h, w), np.uint8)
     for word in words:
         for s, width in zip(word.strokes, word.widths):
             pen = max(1, round(width * pitch_px) - 1)  # cv2 draws about one pixel wider than asked
-            p = np.round(s * pitch_px - [x0, y0]).astype(np.int32)
+            p = np.round(s * pitch_px + [x0, y0]).astype(np.int32)
             if len(p) == 1:
                 cv2.circle(alpha, tuple(int(v) for v in p[0]), max(1, pen // 2), 255, -1, cv2.LINE_AA)
             else:
@@ -90,3 +86,27 @@ def render(words: list[Word], style: Style, seed: int | None, pitch_px: int = 15
     ink = np.array(style.ink_bgr, np.float32) + grain[..., None]
     a = (alpha.astype(np.float32) / 255)[..., None]
     return np.clip(img * (1 - a) + ink * a, 0, 255).astype(np.uint8)
+
+
+def render(words: list[Word], style: Style, seed: int | None, pitch_px: int = 156) -> np.ndarray:
+    """BGR image: the words in the notebook ink color and grain, with the ruled line at y = 0."""
+    pts = np.concatenate([s for w in words for s in w.strokes] + [np.zeros((1, 2))]) * pitch_px
+    pad = pitch_px
+    x0, y0 = pts.min(0) - pad
+    w, h = (pts.max(0) - pts.min(0)).astype(int) + 2 * pad
+    img = np.full((h, w, 3), PAPER, np.float32)
+    cv2.line(img, (0, int(-y0)), (w, int(-y0)), LINE, 1)
+    return _paint(img, words, style, seed, -x0, -y0, pitch_px)
+
+
+def render_page(words: list[Word], style: Style, seed: int | None, pitch_px: int = 80) -> np.ndarray:
+    """BGR notebook page: ruled lines, the margin line, and the words in page coordinates (hw.model.page)."""
+    from hw.model.page import LINE_WIDTH, LINES, MARGIN, TOP
+    h, w = int((TOP + LINES + 1) * pitch_px), int((MARGIN + LINE_WIDTH) * pitch_px)
+    img = np.full((h, w, 3), PAPER, np.float32)
+    for k in range(LINES):
+        y = int((TOP + k) * pitch_px)
+        cv2.line(img, (0, y), (w, y), LINE, 1)
+    x = int(MARGIN * pitch_px)
+    cv2.line(img, (x, 0), (x, h), LINE, 1)
+    return _paint(img, words, style, seed, MARGIN * pitch_px, TOP * pitch_px, pitch_px)
