@@ -81,3 +81,12 @@ def test_training_is_fast():
     t = time.perf_counter()
     Drafts.train(text)
     assert time.perf_counter() - t < 1.0
+
+
+def test_words_under_an_above_event_get_no_event_of_their_own():
+    # The real words that go above a struck draft are taken by that event; an event between them broke hw page.
+    for seed in range(50):
+        out = plan_edits(["model"] * 200, style(0.5), Drafts.train(CORPUS), np.random.default_rng(seed), on=True)
+        for i, t in enumerate(out):
+            if isinstance(t, tuple) and t[0] == "above":
+                assert all(isinstance(x, str) for x in out[i + 1:i + 1 + t[2]])

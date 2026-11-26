@@ -38,6 +38,8 @@ def tokens(text: str) -> list[str | None]:
         if i:
             out.append(None)
         out += line.split()
+    while out and out[-1] is None:  # end-of-text newlines would open an empty line or page
+        out.pop()
     return out
 
 
@@ -111,7 +113,9 @@ def layout(words: list[Word | Edit | None], style: Style, rng: np.random.Generat
         else:
             struck = place(item.struck)
             run_lo, run_hi = min(_ends(w)[0] for w in struck), max(_ends(w)[1] for w in struck)
-            k, x, spill = state["k"], run_lo, []
+            k, spill = state["k"], []
+            lo, hi = _ends(item.above[0]) if item.above else (0.0, 0.0)
+            x = max(min(run_lo, LINE_WIDTH - right_min - (hi - lo)), 0.0)  # the real word stays on the page
             for i, w in enumerate(item.above):
                 lo, hi = _ends(w)
                 if i:

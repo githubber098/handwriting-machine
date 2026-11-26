@@ -90,3 +90,17 @@ def test_drift_tilts_a_line():
     expect = 0.02 * ((left(line[-1]) + right(line[-1])) / 2 - (left(line[0]) + right(line[0])) / 2)
     assert base(line[-1]) - base(line[0]) == pytest.approx(expect)
     assert expect > 0.02 * LINE_WIDTH * 0.8
+
+
+def test_trailing_newlines_open_no_empty_page():
+    assert tokens("a\nb\n\n") == ["a", None, "b"]
+    words = []
+    for t in tokens("\n".join(["w"] * LINES) + "\n"):
+        words.append(None if t is None else box())
+    assert len(layout(words, style(), np.random.default_rng(0))) == 1
+
+
+def test_word_above_stays_on_the_page():
+    items = [box() for _ in range(15)] + [Edit([box(1.0)], [box(4.0)])]
+    [page] = layout(items, style(), np.random.default_rng(0))
+    assert right(page[16]) <= LINE_WIDTH and base(page[16]) == pytest.approx(ABOVE_Y)

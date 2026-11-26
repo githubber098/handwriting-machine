@@ -347,7 +347,7 @@ def cmd_page(a):
     import numpy as np
     from hw.model import write
     from hw.model.data import VocabError
-    from hw.model.page import MAX_PAGES, NEAT_SIZE, WORDS_PER_PAGE, Edit, layout, tokens
+    from hw.model.page import LINES, MAX_PAGES, NEAT_SIZE, WORDS_PER_PAGE, Edit, layout, tokens
     from hw.model.render import render_page
     from hw.model.strike import Drafts, pick_shape, plan_edits, strike
     f = Path(a.text)
@@ -356,8 +356,10 @@ def cmd_page(a):
     n = sum(t is not None for t in toks)
     if not n:
         sys.exit("Error: no text to write")
-    if n > MAX_PAGES * WORDS_PER_PAGE:  # each word takes model time and memory; stop before the model loads
-        sys.exit(f"Error: {n} words is more than {MAX_PAGES} pages (about {MAX_PAGES * WORDS_PER_PAGE} words)")
+    lines = toks.count(None) + 1
+    if n > MAX_PAGES * WORDS_PER_PAGE or lines > MAX_PAGES * LINES:  # stop before the model loads
+        sys.exit(f"Error: {n} words on {lines} lines is more than {MAX_PAGES} pages "
+                 f"(about {MAX_PAGES * WORDS_PER_PAGE} words or {MAX_PAGES * LINES} lines)")
     style = _style()
     strikes = not (a.neat or a.no_strikes)
     corpus = ROOT / "data/corpus/roman.txt"

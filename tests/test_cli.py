@@ -196,3 +196,15 @@ def test_page_writes_one_file_per_page(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["hw", "page", str(text), "--out", str(tmp_path / "p.png"), "--seed", "0"])
     m.main()
     assert sorted(f.name for f in tmp_path.glob("p*.png")) == ["p-2.png", "p.png"]
+
+
+def test_many_short_lines_stop_first(monkeypatch, tmp_path):
+    import sys
+    import pytest
+    import hw.__main__ as m
+    monkeypatch.setattr(m, "_writer", lambda a: pytest.fail("the model was loaded"))
+    text = tmp_path / "t.txt"
+    text.write_text("\n".join(["word"] * 200))
+    monkeypatch.setattr(sys, "argv", ["hw", "page", str(text)])
+    with pytest.raises(SystemExit, match="pages"):
+        m.main()

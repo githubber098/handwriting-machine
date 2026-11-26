@@ -103,9 +103,11 @@ def plan_edits(words: list[str | None], style: Style, drafts: Drafts, rng, on: b
     """
     if not on:
         return list(words)
-    out, pending, prev = [], False, []
+    out, pending, prev, taken = [], False, [], 0
     for i, w in enumerate(words):
-        if w is not None and (rng.random() < style.strike_rate or pending):
+        if taken:  # this word goes above the draft of an earlier event
+            taken -= 1
+        elif w is not None and (rng.random() < style.strike_rate or pending):
             pending = True
             if w[:1].isalpha():
                 run = []
@@ -127,6 +129,7 @@ def plan_edits(words: list[str | None], style: Style, drafts: Drafts, rng, on: b
                 if event:
                     out.append(event)
                     pending = False
+                    taken = event[2] - 1 if event[0] == "above" else 0
         out.append(w)
         if w is not None:
             prev = (prev + [w])[-2:]
