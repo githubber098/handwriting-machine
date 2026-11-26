@@ -147,3 +147,13 @@ def test_write_refuses_more_than_one_line_of_words(monkeypatch):
     monkeypatch.setattr(sys, "argv", ["hw", "write", " ".join(["word"] * 31)])
     with pytest.raises(SystemExit, match="30 words"):
         m.main()
+
+
+def test_rebuild_puts_capital_prompts_first(tmp_path):
+    import json
+    from hw.__main__ import rebuild_prompts
+    (tmp_path / "roman.txt").write_text("the tree took two tall toys. Tom ran to the tree. a cat sat on the mat.")
+    out = tmp_path / "prompts.json"
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["roman"], need=1, capitals="T")
+    texts = [p["text"] for p in json.loads(out.read_text())]
+    assert texts[0][0] == "T" and sum(t[0] == "T" and " " not in t for t in texts) >= 5

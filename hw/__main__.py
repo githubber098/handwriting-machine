@@ -15,7 +15,9 @@ from pathlib import Path
 from hw.corpus import fetch_corpus
 from hw.coverage import DEFAULT_TOP, coverage, written
 from hw.ngrams import count
-from hw.prompts import build_prompts, order_for_coverage, write_prompts
+from hw.prompts import build_prompts, capital_prompts, order_for_coverage, write_prompts
+
+CAPITAL_NEED = 40  # samples wanted of each capital chosen with --capitals
 from hw.sessions import SessionError, load_sessions, save_upload
 from hw.units import SCRIPTS
 
@@ -41,8 +43,11 @@ def cmd_corpus(a):
         print(f"{s}: {len(text):,} characters")
 
 
-def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need: int = 3) -> int:
-    """Write the prompt list, best new coverage per unit first, counted against the samples already written."""
+def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need: int = 3, capitals: str = "") -> int:
+    """Write the prompt list, best new coverage per unit first, counted against the samples already written.
+
+    Words for the chosen Roman capitals come first, until each capital has CAPITAL_NEED samples.
+    """
     texts = {s: (corpus / f"{s}.txt").read_text(encoding="utf-8") for s in scripts}
     candidates = mix([build_prompts(texts[s], s) for s in scripts])
     samples = load_sessions(sessions) if sessions.exists() else []
@@ -54,13 +59,16 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
         targets |= {(s, n, g) for n, k in DEFAULT_TOP.items() for g, _ in counts[n].most_common(k)}
         have.update({(s, n, g): v for n, c in written(samples, s).items() for g, v in c.items()})
     out = order_for_coverage(candidates, targets, have, need)
+    if capitals:
+        caps = Counter(c for x in samples if x.script == "roman" for c in x.text if c.isupper())
+        out = capital_prompts(texts["roman"], capitals, caps, CAPITAL_NEED, done) + out
     write_prompts(out, out_path)
     return len(out)
 
 
 def cmd_prompts(a):
     try:
-        n = rebuild_prompts(a.corpus, a.sessions, a.out, a.scripts, a.need)
+        n = rebuild_prompts(a.corpus, a.sessions, a.out, a.scripts, a.need, a.capitals)
     except SessionError as e:
         sys.exit(f"Error: {e}")
     print(f"{n} prompts written to {a.out}, best new coverage first")
@@ -105,6 +113,7 @@ class Handler(NoStoreHandler):
     corpus = ROOT / "data/corpus"
     prompts_out = ROOT / "collector/prompts.json"
     need = 3  # samples wanted per letter, pair and triplet; set by serve --need
+    capitals = ""  # set by serve --capitals
 
     def do_POST(self):
         if self.path != "/upload":
@@ -120,8 +129,9 @@ class Handler(NoStoreHandler):
         if self.prompts_out.exists():
             # New samples change what is missing, so put the most useful prompts first again.
             try:
-                scripts = sorted({p["script"] for p in json.loads(self.prompts_out.read_text(encoding="utf-8"))})
-                rebuild_prompts(self.corpus, self.sessions, self.prompts_out, scripts, self.need)
+                scripts = {p["script"] for p in json.loads(self.prompts_out.read_text(encoding="utf-8"))}
+                scripts = sorted(scripts | ({"roman"} if self.capitals else set()))
+                rebuild_prompts(self.corpus, self.sessions, self.prompts_out, scripts, self.need, self.capitals)
                 print("Prompt list reordered")
             except (OSError, ValueError) as e:  # the session is saved, so only the order stays old
                 print(f"Prompt list not reordered: {e}")
@@ -230,6 +240,7 @@ def cmd_serve(a):
     print(f"Open this address in iPad Safari: http://{name or '<your Mac name>'}.local:{a.port}")
     print("Press Ctrl+C to stop.")
     Handler.need = a.need
+    Handler.capitals = a.capitals
     handler = functools.partial(Handler, directory=str(ROOT / "collector"))
     http.server.ThreadingHTTPServer(("0.0.0.0", a.port), handler).serve_forever()
 
@@ -386,6 +397,7 @@ def main():
     c = sub.add_parser("serve"); c.add_argument("--port", type=int, default=8000); c.set_defaults(f=cmd_serve)
     for name in ("prompts", "serve"):
         sub.choices[name].add_argument("--need", type=int, default=3, help="samples wanted per letter, pair and triplet")
+        sub.choices[name].add_argument("--capitals", default="", help="Roman capitals to ask for, for example: --capitals T")
     for s in sub.choices.values():
         s.add_argument("--corpus", type=Path, default=ROOT / "data/corpus")
     nb = sub.add_parser("notebook").add_subparsers(dest="ncmd", required=True)

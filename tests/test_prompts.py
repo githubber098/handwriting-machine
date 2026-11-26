@@ -99,3 +99,14 @@ def test_default_pool_has_every_common_word():
     many = ["".join(w) for w in islice(product("abcdefghij", repeat=3), 450)]
     words = {p.text for p in build_prompts(" ".join(many * 3), "roman") if p.kind == "word"}
     assert words == set(many)  # the coverage order picks from all of them, so no fixed cap
+
+
+def test_capital_prompts_ask_for_words_that_start_with_the_capital():
+    from collections import Counter
+    from hw.prompts import capital_prompts
+    text = "the tree took two tall toys. Tom ran to the tree. a cat sat."
+    ps = capital_prompts(text, "T", Counter({"T": 37}), need=40, done=set())
+    assert len(ps) == 3 and all(p.text[0] == "T" and p.script == "roman" for p in ps)
+    assert len({p.text for p in ps}) == 3 and len({p.id for p in ps}) == 3
+    assert capital_prompts(text, "T", Counter({"T": 40}), need=40, done=set()) == []
+    assert ps[0].text not in [p.text for p in capital_prompts(text, "T", Counter({"T": 37}), 40, {ps[0].id})]

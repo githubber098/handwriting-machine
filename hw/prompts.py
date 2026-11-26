@@ -107,6 +107,25 @@ def build_prompts(text: str, script: Script, top_pairs: int = 300, top_triplets:
     return prompts
 
 
+def capital_prompts(text: str, letters: str, have: Counter, need: int, done: set[str]) -> list[Prompt]:
+    """Words that start with each chosen capital, until the owner has `need` samples of it.
+
+    Roman coverage is counted in lowercase, so a capital (for example the bar of T) gets no prompts of its own.
+    """
+    words = Counter(w.capitalize() for w in words_of(text, "roman") if len(w) > 1)
+    out = []
+    for letter in letters:
+        missing = need - have[letter]
+        for w, _ in words.most_common():
+            if missing <= 0:
+                break
+            p = Prompt(f"roman-word-{hashlib.sha1(w.encode('utf-8')).hexdigest()[:8]}", w, "roman", "word")
+            if w[0] == letter and p.id not in done:
+                out.append(p)
+                missing -= 1
+    return out
+
+
 def write_prompts(prompts: list[Prompt], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps([asdict(p) for p in prompts], ensure_ascii=False, indent=1), encoding="utf-8")
