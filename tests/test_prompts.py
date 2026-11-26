@@ -110,3 +110,14 @@ def test_capital_prompts_ask_for_words_that_start_with_the_capital():
     assert len({p.text for p in ps}) == 3 and len({p.id for p in ps}) == 3
     assert capital_prompts(text, "T", Counter({"T": 40}), need=40, done=set()) == []
     assert ps[0].text not in [p.text for p in capital_prompts(text, "T", Counter({"T": 37}), 40, {ps[0].id})]
+
+
+def test_capital_letter_prompts_repeat_each_short_capital():
+    from collections import Counter
+    from hw.prompts import capital_letter_prompts
+    ps = capital_letter_prompts(Counter({"A": 15, "Q": 3}), need=15, done=set())
+    q = [p for p in ps if p.text[0] == "Q"]
+    assert [p.text for p in q] == ["Q Q Q Q Q", "Q Q Q Q Q", "Q Q"]  # 12 missing, 5 per prompt
+    assert not any(p.text[0] == "A" for p in ps) and len({p.id for p in ps}) == len(ps)
+    again = capital_letter_prompts(Counter({"A": 15, "Q": 8}), need=15, done={q[0].id})
+    assert [p.text for p in again if p.text[0] == "Q"] == ["Q Q Q Q Q", "Q Q"] and q[0].id not in {p.id for p in again}

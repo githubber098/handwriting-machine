@@ -126,6 +126,25 @@ def capital_prompts(text: str, letters: str, have: Counter, need: int, done: set
     return out
 
 
+def capital_letter_prompts(have: Counter, need: int, done: set[str], per_prompt: int = 5) -> list[Prompt]:
+    """Each Roman capital alone, repeated up to `per_prompt` times ("Q Q Q Q Q"), until it has `need` samples.
+
+    Ids are numbered per text, and written ids are skipped, so a new list never repeats a written prompt.
+    """
+    out = []
+    for letter in string.ascii_uppercase:
+        missing, n = need - have[letter], 0
+        while missing > 0:
+            text = " ".join([letter] * min(per_prompt, missing))
+            pid = f"roman-unit-{hashlib.sha1(text.encode('utf-8')).hexdigest()[:8]}-{n}"
+            n += 1
+            if pid in done:
+                continue
+            out.append(Prompt(pid, text, "roman", "unit"))
+            missing -= text.count(letter)
+    return out
+
+
 def write_prompts(prompts: list[Prompt], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps([asdict(p) for p in prompts], ensure_ascii=False, indent=1), encoding="utf-8")
