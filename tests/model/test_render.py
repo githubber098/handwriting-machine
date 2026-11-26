@@ -18,10 +18,14 @@ STYLE = Style(thickness=np.array([0.07]), gap=np.array([0.8]), baseline_offset=n
               ink_bgr=(95.0, 67.0, 64.0), ink_sd=8.0)
 
 
+PAGE = {"left_margin": [0.2], "right_end": [0.8], "drift_slope": [0.0], "strike_rate": 0.014,
+        "strike_shapes": {"single": 8, "double": 3, "scribble": 5}}
+
+
 def _stats(tmp_path):
     f = tmp_path / "stats.json"
     f.write_text(json.dumps({"roman": {"thickness": [0.07], "gap": [0.8], "baseline_offset": [-0.09],
-                                       "ink_bgr": [95, 67, 64], "ink_sd": 8.0}}))
+                                       "ink_bgr": [95, 67, 64], "ink_sd": 8.0} | PAGE}))
     return f
 
 
@@ -75,7 +79,7 @@ def test_style_drops_extreme_notebook_values(tmp_path):
     mid = list(np.linspace(0.5, 1.0, 98))
     f.write_text(json.dumps({"roman": {"thickness": [0.02] + [0.07] * 98 + [0.12], "gap": [-3.0] + mid + [16.0],
                                        "baseline_offset": [-3.5] + [-0.09] * 98 + [3.5],
-                                       "ink_bgr": [95, 67, 64], "ink_sd": 8.0}}))
+                                       "ink_bgr": [95, 67, 64], "ink_sd": 8.0} | PAGE}))
     s = load_style(f, tmp_path / "none.json")
     assert s.gap.min() >= 0.3 and s.gap.max() <= 0.6 and len(set(s.thickness)) == 1
     assert set(s.baseline_offset) == {-0.09}
@@ -104,3 +108,59 @@ def test_pen_width_changes_from_stroke_to_stroke():
     words = write_line(NET, NORM, "abcdef ghijkl", 1.0, 0, style)
     assert all(len(w.widths) == len(w.strokes) for w in words)
     assert any(len(set(w.widths)) > 1 for w in words if len(w.strokes) > 1)
+
+
+def test_style_has_page_stats(tmp_path):
+    f = tmp_path / "stats.json"
+    margins = [-1.5] + list(np.linspace(-0.5, 0.6, 98)) + [0.8]
+    f.write_text(json.dumps({"roman": {"thickness": [0.07], "gap": [0.8], "baseline_offset": [-0.09],
+                                       "ink_bgr": [95, 67, 64], "ink_sd": 8.0} | PAGE | {"left_margin": margins,
+                                       "right_end": [0.2, 0.8, 1.9], "drift_slope": [-0.01, 0.0, 0.02]}}))
+    s = load_style(f, tmp_path / "none.json")
+    # Starts left of the margin line are pointers ("->", "1."), which pages do not write (owner, 2026-11-26).
+    # They are left out, not moved to the margin line: moved, a quarter of the lines crossed it.
+    assert s.left_margin.min() >= 0 and s.left_margin.max() <= 0.8
+    from hw.model.render import _middle
+    assert len(s.left_margin) == (_middle(margins) >= 0).sum()
+    assert len(s.right_end) and len(s.drift_slope)
+    assert s.strike_rate == 0.014 and s.strike_shapes == {"single": 8, "double": 3, "scribble": 5}
+
+
+def test_missing_page_stats_names_the_command(tmp_path):
+    f = tmp_path / "stats.json"
+    f.write_text(json.dumps({"roman": {"thickness": [0.07], "gap": [0.8], "baseline_offset": [-0.09],
+                                       "ink_bgr": [95, 67, 64], "ink_sd": 8.0}}))
+    with pytest.raises(StyleError, match="hw notebook stats"):
+        load_style(f, tmp_path / "none.json")
+
+
+def test_make_word_starts_at_zero(monkeypatch):
+    import hw.model.write as w
+    from tests.model.test_calibrate import N, P
+    monkeypatch.setattr(w, "write_word", lambda *a: ([s.copy() + [3.0, 0.4] for s in N + P], False))
+    rng = np.random.default_rng(0)
+    a = w.make_word(NET, NORM, "np", 1.0, 0, STYLE, rng)
+    pts = np.concatenate(a.strokes)
+    assert pts[:, 0].min() == pytest.approx(0, abs=1e-6)
+    assert word_baseline(a.strokes) == pytest.approx(0, abs=0.015)
+    b = w.make_word(NET, NORM, "np", 1.0, 0, STYLE, rng, size=1.05)
+    width = lambda word: np.ptp(np.concatenate(word.strokes)[:, 0])
+    assert width(b) == pytest.approx(1.05 * width(a), rel=1e-6)
+
+
+def test_page_has_the_notebook_size():
+    from hw.model.page import LINE_WIDTH, LINES, MARGIN, TOP
+    from hw.model.render import LINE, render_page
+    img = render_page([], STYLE, 0, pitch_px=40)
+    assert img.shape == ((TOP + LINES + 1) * 40, (MARGIN + LINE_WIDTH) * 40, 3)
+    column = img[:, img.shape[1] - 5]
+    assert (column == LINE).all(1).sum() == LINES
+    row = img[int((TOP + LINES / 2 + 0.5) * 40)]
+    assert (row == LINE).all(1).sum() == 1  # the margin line
+
+
+def test_same_seed_same_page():
+    from hw.model.render import render_page
+    words = [Word([np.array([[0, 0], [1.0, -0.4], [2.0, 0]]) + [1, 3]], [0.07])]
+    assert (render_page(words, STYLE, 3, 40) == render_page(words, STYLE, 3, 40)).all()
+    assert (render_page(words, STYLE, 3, 40) < 200).any()

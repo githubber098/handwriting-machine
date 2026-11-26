@@ -68,6 +68,7 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
 
     1. Keep only as many tiny dots as the word's i, j and punctuation have, the first ones drawn.
     2. Marks right of the last letter: keep only as many as the word's final i and punctuation have.
+    3. Marks left of the first letter: the same rule for the word's first characters.
     """
     left = sum(DOTS.get(c, 0) for c in word)
     out = []
@@ -90,6 +91,16 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
     trailing = sorted((i for i, s in enumerate(out) if np.ptp(s, 0).max() < MARK and s[:, 0].min() > right),
                       key=lambda i: out[i][:, 0].min())
     drop = set(trailing[allow:])
+    # 3. Marks left of the first letter: keep only as many as the word's first i, j and punctuation have.
+    first = min(s[:, 0].min() for s in big)
+    allow = 0
+    for c in word:
+        if c not in TRAIL:
+            break
+        allow += TRAIL[c]
+    leading = sorted((i for i, s in enumerate(out) if np.ptp(s, 0).max() < MARK and s[:, 0].max() < first),
+                     key=lambda i: -out[i][:, 0].max())
+    drop |= set(leading[allow:])
     return [s for i, s in enumerate(out) if i not in drop]
 
 
@@ -118,25 +129,35 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
     return drop_stray_dots(drop_next_word(from_offsets(off)), word), len(off) >= MAX_POINTS_PER_CHAR * (len(word) + 1)
 
 
+def make_word(net, norm: list[float], word: str, bias: float, seed: int | None, style: Style,
+              rng: np.random.Generator, size: float = 1.0) -> Word:
+    """One word with its leftmost ink at x = 0 and its baseline at y = 0, in the calibrated size and slant.
+
+    Each stroke gets its own pen width from the notebook values.
+    """
+    from hw.model.calibrate import shear, word_baseline
+    strokes, hit = write_word(net, norm, word, bias, seed)
+    strokes = shear([s * style.x_scale * size for s in strokes], style.shear_deg)
+    widths = [float(v) for v in rng.choice(style.thickness, len(strokes))]
+    shift = np.array([-np.concatenate(strokes)[:, 0].min(), -word_baseline(strokes)])
+    return Word([s + shift for s in strokes], widths, hit)
+
+
 def write_line(net, norm: list[float], text: str, bias: float, seed: int | None, style: Style) -> list[Word]:
     """Words in pitch units with the ruled line at y = 0. Each word is generated on its own: the model
     keeps its place in a single word, but it drops and adds letters in a long line.
 
     Size and slant come from the calibration; the pen width of each stroke, the gap and the baseline offset are notebook samples.
     """
-    from hw.model.calibrate import shear, word_baseline
     rng = np.random.default_rng(seed)
     words, right = [], 0.0
     for i, w in enumerate(text.split()):
-        strokes, hit = write_word(net, norm, w, bias, None if seed is None else seed * 1000 + i)
-        strokes = shear([s * style.x_scale for s in strokes], style.shear_deg)
-        widths = [float(v) for v in rng.choice(style.thickness, len(strokes))]
-        gap = float(rng.choice(style.gap)) + (np.mean(words[-1].widths) + np.mean(widths)) / 2 if words else 0.0  # ink edges
+        word = make_word(net, norm, w, bias, None if seed is None else seed * 1000 + i, style, rng)
+        gap = float(rng.choice(style.gap)) + (np.mean(words[-1].widths) + np.mean(word.widths)) / 2 if words else 0.0  # ink edges
         offset = float(rng.choice(style.baseline_offset))
-        pts = np.concatenate(strokes)
-        shift = np.array([right + gap - pts[:, 0].min(), offset - word_baseline(strokes)])
-        words.append(Word([s + shift for s in strokes], widths, hit))
-        right = pts[:, 0].max() + shift[0]
+        shift = np.array([right + gap, offset])
+        words.append(Word([s + shift for s in word.strokes], word.widths, word.hit_limit))
+        right = np.concatenate(words[-1].strokes)[:, 0].max()
     return words
 
 

@@ -150,6 +150,19 @@ uv run python -m hw write "This is a test." --seed 0 --out test.png
 - `--bias` sets how neat the writing is. The default is 1. Use `--bias 2` for fewer letter errors and less variety.
 - `--seed` gives the same result each time. Without it, each run is different.
 
+### Write a page
+
+```bash
+uv run python -m hw page text.txt --seed 0 --out page.png
+```
+
+- The argument is a `.txt` file or the text itself. A newline starts a new line. A blank line leaves one line empty.
+- The page has 34 ruled lines and a margin line, as in your notebook. The top line stays empty. Words break to the next line before the right edge.
+- Each line gets its start position and a small tilt from your notebook pages.
+- Strike-outs come at your notebook rate (about 1 word in 70), in your 3 kinds: a correction above struck words, a struck word and then the text, and struck first letters. A page gets at least 2. The cut is a single line, a double line, or a z-shaped double cut. The struck words are invented. Your text is always the final text.
+- `--neat` makes gaps more even, letters 5% bigger and baselines straighter, with no strike-outs. `--no-strikes` turns off only the strike-outs.
+- A long text goes on more pages: `page.png`, `page-2.png` and so on, at most 5 pages.
+
 To check many words at once (20 words, 3 tries each):
 
 ```bash

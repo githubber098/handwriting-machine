@@ -167,3 +167,44 @@ def test_rebuild_puts_capital_letter_prompts_first(tmp_path):
     rebuild_prompts(tmp_path, tmp_path / "none", out, ["roman"], need=1, capital_letters=2)
     texts = [p["text"] for p in json.loads(out.read_text())]
     assert texts[:3] == ["A A", "B B", "C C"] and "Z Z" in texts
+
+
+def test_too_long_text_stops_first(monkeypatch):
+    import sys
+    import pytest
+    import hw.__main__ as m
+    from hw.model.page import MAX_PAGES, WORDS_PER_PAGE
+    monkeypatch.setattr(m, "_writer", lambda a: pytest.fail("the model was loaded"))
+    monkeypatch.setattr(sys, "argv", ["hw", "page", " ".join(["word"] * (MAX_PAGES * WORDS_PER_PAGE + 1))])
+    with pytest.raises(SystemExit, match="pages"):
+        m.main()
+
+
+def test_page_writes_one_file_per_page(tmp_path, monkeypatch):
+    import sys
+    import numpy as np
+    import hw.__main__ as m
+    import hw.model.write as w
+    from hw.model.render import Style, Word
+    style = Style(thickness=np.array([0.05]), gap=np.array([0.5]), baseline_offset=np.array([0.0]),
+                  ink_bgr=(95.0, 67.0, 64.0), ink_sd=8.0, right_end=np.array([0.2]))
+    monkeypatch.setattr(m, "_writer", lambda a: (None, {"norm": [0, 0, 1, 1]}))
+    monkeypatch.setattr(m, "_style", lambda: style)
+    monkeypatch.setattr(w, "make_word", lambda *a, **k: Word([np.array([[0, 0], [1.0, -0.4]])], [0.05]))
+    text = tmp_path / "t.txt"
+    text.write_text("\n".join(["word"] * 40))
+    monkeypatch.setattr(sys, "argv", ["hw", "page", str(text), "--out", str(tmp_path / "p.png"), "--seed", "0"])
+    m.main()
+    assert sorted(f.name for f in tmp_path.glob("p*.png")) == ["p-2.png", "p.png"]
+
+
+def test_many_short_lines_stop_first(monkeypatch, tmp_path):
+    import sys
+    import pytest
+    import hw.__main__ as m
+    monkeypatch.setattr(m, "_writer", lambda a: pytest.fail("the model was loaded"))
+    text = tmp_path / "t.txt"
+    text.write_text("\n".join(["word"] * 200))
+    monkeypatch.setattr(sys, "argv", ["hw", "page", str(text)])
+    with pytest.raises(SystemExit, match="pages"):
+        m.main()

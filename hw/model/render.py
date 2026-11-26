@@ -4,7 +4,7 @@ Owner decisions: the pen width is constant along a stroke (2026-11-25) and chang
 (2026-11-26), sampled from the notebook thickness values; one width per word looked generated. Model A has no pressure or speed output.
 """
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import cv2
@@ -27,6 +27,14 @@ def _middle(values) -> np.ndarray:
     return v[(v >= lo) & (v <= hi)]
 
 
+def _text_starts(margins) -> np.ndarray:
+    """Line starts right of the margin line. Lines that start left of it begin with a pointer ("->", "1."),
+    which pages do not write (owner, 2026-11-26)."""
+    m = _middle(margins)
+    m = m[m >= 0]
+    return m if len(m) else np.zeros(1)
+
+
 class StyleError(ValueError):
     pass
 
@@ -40,6 +48,11 @@ class Style:
     ink_sd: float                # grey-level spread of the ink pixels, 0-255
     x_scale: float = 1.0
     shear_deg: float = 0.0
+    left_margin: np.ndarray = field(default_factory=lambda: np.zeros(1))  # line start right of the margin line
+    right_end: np.ndarray = field(default_factory=lambda: np.zeros(1))    # space left at a line break
+    drift_slope: np.ndarray = field(default_factory=lambda: np.zeros(1))  # baseline change per pitch along a line
+    strike_rate: float = 0.0                                              # struck words per word
+    strike_shapes: dict = field(default_factory=dict)                     # counts of single, double, scribble
 
 
 @dataclass
@@ -53,12 +66,33 @@ def load_style(stats: Path, calibration: Path) -> Style:
     stats = Path(stats)
     data = json.loads(stats.read_text()) if stats.exists() else {}
     r = data.get("roman")
-    if not r or "ink_bgr" not in r:
+    if not r or "ink_bgr" not in r or "right_end" not in r:
         raise StyleError("no Roman notebook stats with the ink color. Run: uv run python -m hw notebook stats")
     cal = json.loads(Path(calibration).read_text()) if Path(calibration).exists() else {}
     widths = _middle(r["thickness"])
     return Style(widths * PEN / np.median(widths), _middle(r["gap"]) * GAP_SCALE, _middle(r["baseline_offset"]),
-                 tuple(r["ink_bgr"]), float(r["ink_sd"]), cal.get("x_scale", 1.0), cal.get("shear_deg", 0.0))
+                 tuple(r["ink_bgr"]), float(r["ink_sd"]), cal.get("x_scale", 1.0), cal.get("shear_deg", 0.0),
+                 _text_starts(r["left_margin"]), _middle(r["right_end"]),
+                 _middle(r["drift_slope"]), float(r["strike_rate"]), dict(r["strike_shapes"]))
+
+
+def _paint(img: np.ndarray, words: list[Word], style: Style, seed: int | None, x0: float, y0: float,
+           pitch_px: int) -> np.ndarray:
+    """img with the words drawn in the notebook ink color and grain; (x0, y0) is the pixel of the origin."""
+    h, w = img.shape[:2]
+    alpha = np.zeros((h, w), np.uint8)
+    for word in words:
+        for s, width in zip(word.strokes, word.widths):
+            pen = max(1, round(width * pitch_px) - 1)  # cv2 draws about one pixel wider than asked
+            p = np.round(s * pitch_px + [x0, y0]).astype(np.int32)
+            if len(p) == 1:
+                cv2.circle(alpha, tuple(int(v) for v in p[0]), max(1, pen // 2), 255, -1, cv2.LINE_AA)
+            else:
+                cv2.polylines(alpha, [p], False, 255, pen, cv2.LINE_AA)
+    grain = cv2.GaussianBlur(np.random.default_rng(seed).normal(0, style.ink_sd, (h, w)).astype(np.float32), (0, 0), 1)
+    ink = np.array(style.ink_bgr, np.float32) + grain[..., None]
+    a = (alpha.astype(np.float32) / 255)[..., None]
+    return np.clip(img * (1 - a) + ink * a, 0, 255).astype(np.uint8)
 
 
 def render(words: list[Word], style: Style, seed: int | None, pitch_px: int = 156) -> np.ndarray:
@@ -69,16 +103,17 @@ def render(words: list[Word], style: Style, seed: int | None, pitch_px: int = 15
     w, h = (pts.max(0) - pts.min(0)).astype(int) + 2 * pad
     img = np.full((h, w, 3), PAPER, np.float32)
     cv2.line(img, (0, int(-y0)), (w, int(-y0)), LINE, 1)
-    alpha = np.zeros((h, w), np.uint8)
-    for word in words:
-        for s, width in zip(word.strokes, word.widths):
-            pen = max(1, round(width * pitch_px) - 1)  # cv2 draws about one pixel wider than asked
-            p = np.round(s * pitch_px - [x0, y0]).astype(np.int32)
-            if len(p) == 1:
-                cv2.circle(alpha, tuple(int(v) for v in p[0]), max(1, pen // 2), 255, -1, cv2.LINE_AA)
-            else:
-                cv2.polylines(alpha, [p], False, 255, pen, cv2.LINE_AA)
-    grain = cv2.GaussianBlur(np.random.default_rng(seed).normal(0, style.ink_sd, (h, w)).astype(np.float32), (0, 0), 1)
-    ink = np.array(style.ink_bgr, np.float32) + grain[..., None]
-    a = (alpha.astype(np.float32) / 255)[..., None]
-    return np.clip(img * (1 - a) + ink * a, 0, 255).astype(np.uint8)
+    return _paint(img, words, style, seed, -x0, -y0, pitch_px)
+
+
+def render_page(words: list[Word], style: Style, seed: int | None, pitch_px: int = 80) -> np.ndarray:
+    """BGR notebook page: ruled lines, the margin line, and the words in page coordinates (hw.model.page)."""
+    from hw.model.page import LINE_WIDTH, LINES, MARGIN, TOP
+    h, w = int((TOP + LINES + 1) * pitch_px), int((MARGIN + LINE_WIDTH) * pitch_px)
+    img = np.full((h, w, 3), PAPER, np.float32)
+    for k in range(LINES):
+        y = int((TOP + k) * pitch_px)
+        cv2.line(img, (0, y), (w, y), LINE, 1)
+    x = int(MARGIN * pitch_px)
+    cv2.line(img, (x, 0), (x, h), LINE, 1)
+    return _paint(img, words, style, seed, MARGIN * pitch_px, TOP * pitch_px, pitch_px)
