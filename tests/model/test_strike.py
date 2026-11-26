@@ -90,3 +90,30 @@ def test_words_under_an_above_event_get_no_event_of_their_own():
         for i, t in enumerate(out):
             if isinstance(t, tuple) and t[0] == "above":
                 assert all(isinstance(x, str) for x in out[i + 1:i + 1 + t[2]])
+
+
+def _tall_word():
+    """A word with its letters from y = 0 to -0.2 and one tall ascender to -0.6."""
+    xs = np.linspace(0, 2, 40)
+    body = np.column_stack([xs, -0.1 + 0.1 * np.sin(xs * 20)])
+    return Word([body, np.array([[1.0, 0], [1.0, -0.6]])], [0.05, 0.05])
+
+
+def test_strike_line_goes_through_the_middle_of_the_letters():
+    # Strikes at a fixed height ran along the top of the owner's letters (2026-11-26).
+    for seed in range(20):
+        for shape in ("single", "double"):
+            word = _tall_word()
+            mid = np.median(np.concatenate(word.strokes)[:, 1])
+            new = strike(word, shape, np.random.default_rng(seed)).strokes[2:]
+            assert abs(np.mean([s[:, 1].mean() for s in new]) - mid) <= 0.05
+            assert all(-0.2 <= s[:, 1].mean() <= 0.0 for s in new)
+
+
+def test_scribble_is_dense_and_covers_the_letters():
+    # A scribble with 6 to 10 turns looked like the letters "MMW" (2026-11-26).
+    out = strike(_tall_word(), "scribble", np.random.default_rng(0)).strokes[2:]
+    [s] = out
+    turns = (np.diff(np.sign(np.diff(s[:, 1]))) != 0).sum()
+    assert turns >= 2.0 / 0.06
+    assert s[:, 1].min() >= -0.35 and s[:, 1].max() <= 0.05

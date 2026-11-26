@@ -72,24 +72,32 @@ def pick_shape(style: Style, rng) -> str:
     return _pick(style.strike_shapes, rng) if style.strike_shapes else "single"
 
 
+SCRIBBLE_STEP = 0.05  # pitch between the turns of a scribble; the owner's scribbles are dense
+
+
 def strike(word: Word, shape: str, rng) -> Word:
-    """The word with a strike-out drawn over it, in the pen width of the word."""
+    """The word with a strike-out drawn over it, through the middle of its letters, in the pen width of the word.
+
+    The middle is the median height of the ink: most ink is in the letter bodies, so ascenders do not lift it.
+    """
     pts = np.concatenate(word.strokes)
     lo, hi = pts[:, 0].min() - 0.1, pts[:, 0].max() + 0.1
+    mid = float(np.clip(np.median(pts[:, 1]), -0.35, -0.03))
     pen = float(np.median(word.widths))
-    xs = np.linspace(lo, hi, 12)
     if shape == "scribble":
-        turns = int(rng.integers(6, 11))
-        x = np.linspace(lo, hi, turns + 1) + rng.normal(0, 0.03, turns + 1)
-        y = np.where(np.arange(turns + 1) % 2, -0.45, 0.0) + rng.uniform(0, 0.08, turns + 1) * np.where(
-            np.arange(turns + 1) % 2, 1, -1)
-        new = [np.column_stack([np.clip(x, lo, hi), np.clip(y, -0.45, 0.0)])]
-        new[0][0, 0], new[0][-1, 0] = lo, hi
+        half = int((hi - lo) / SCRIBBLE_STEP)
+        x = np.linspace(lo, hi, half + 1)
+        x = np.concatenate([x, x[::-1][1:]])  # across and back, as a pen scribbles
+        up = np.arange(len(x)) % 2 == 1
+        y = np.where(up, mid - 0.12, mid + 0.09) + rng.normal(0, 0.02, len(x))
+        x = np.clip(x + rng.normal(0, 0.015, len(x)), lo, hi)
+        new = [np.column_stack([x, np.clip(y, -0.35, 0.0)])]
     else:
-        y0 = rng.uniform(-0.3, -0.15)
+        xs = np.linspace(lo, hi, 12)
+        y0 = mid + rng.uniform(-0.03, 0.03)
         tilt = np.tan(np.radians(rng.uniform(-3, 3)))
-        rows = [0.0, -0.08] if shape == "double" else [0.0]
-        new = [np.column_stack([xs, np.minimum(y0 + d + tilt * (xs - lo) + rng.normal(0, 0.005, len(xs)), 0.0)])
+        rows = [-0.04, 0.04] if shape == "double" else [0.0]
+        new = [np.column_stack([xs, np.minimum(y0 + d + tilt * (xs - (lo + hi) / 2) + rng.normal(0, 0.005, len(xs)), 0.0)])
                for d in rows]
     return Word(word.strokes + new, word.widths + [pen] * len(new), word.hit_limit)
 

@@ -68,6 +68,7 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
 
     1. Keep only as many tiny dots as the word's i, j and punctuation have, the first ones drawn.
     2. Marks right of the last letter: keep only as many as the word's final i and punctuation have.
+    3. Marks left of the first letter: the same rule for the word's first characters.
     """
     left = sum(DOTS.get(c, 0) for c in word)
     out = []
@@ -90,6 +91,16 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
     trailing = sorted((i for i, s in enumerate(out) if np.ptp(s, 0).max() < MARK and s[:, 0].min() > right),
                       key=lambda i: out[i][:, 0].min())
     drop = set(trailing[allow:])
+    # 3. Marks left of the first letter: keep only as many as the word's first i, j and punctuation have.
+    first = min(s[:, 0].min() for s in big)
+    allow = 0
+    for c in word:
+        if c not in TRAIL:
+            break
+        allow += TRAIL[c]
+    leading = sorted((i for i, s in enumerate(out) if np.ptp(s, 0).max() < MARK and s[:, 0].max() < first),
+                     key=lambda i: -out[i][:, 0].max())
+    drop |= set(leading[allow:])
     return [s for i, s in enumerate(out) if i not in drop]
 
 

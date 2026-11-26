@@ -130,3 +130,14 @@ def test_a_started_next_word_after_the_space_is_removed():
     assert [len(s) for s in drop_next_word([a, dot, start, dot])] == [2, 1]
     near = np.array([[0.3, 0], [0.5, 0.1]], float)  # a letter after a short pen lift stays
     assert len(drop_next_word([a, near])) == 2
+
+
+def test_marks_before_the_first_letter_are_removed():
+    # The owner found a stray dot before "came" (2026-11-26); a first "i" or a quote keeps its marks.
+    from hw.model.write import drop_stray_dots
+    c_ = np.array([[0, 0], [0.2, -0.15]], float)  # a letter
+    mark = np.array([[-0.3, -0.05], [-0.27, -0.05]], float)
+    assert len(drop_stray_dots([mark, c_], "came")) == 1
+    i_stem, i_dot = np.array([[-0.2, 0], [-0.2, -0.05]], float), np.array([[-0.2, -0.12], [-0.18, -0.12]], float)
+    assert len(drop_stray_dots([i_stem, i_dot, c_], "in")) == 3
+    assert len(drop_stray_dots([mark, c_], "'cause")) == 2
