@@ -115,13 +115,22 @@ def test_scribbles_become_z_cuts():
     from hw.model.strike import pick_shape
     shapes = {pick_shape(style(0.0), np.random.default_rng(s)) for s in range(200)}
     assert shapes == {"single", "double", "z"}
+
+
+def test_z_cuts_vary_and_are_not_neat():
+    # The owner: z cuts looked too neat; vary length, direction and tilt (2026-11-26).
     word = _tall_word()
-    [z] = strike(word, "z", np.random.default_rng(0)).strokes[2:]
-    assert len(z) == 4
-    (x0, y0), (x1, y1), (x2, y2), (x3, y3) = z
-    assert x0 < x1 and x2 < x1 and x2 < x3  # across, back down to the left, across again
-    assert y2 > y1 + 0.08 and y3 > y0 + 0.08  # the bottom cut is below the top cut
-    assert x0 <= 0.0 and x1 >= 2.0
+    dirs, gaps, ends = set(), [], []
+    for seed in range(40):
+        [z] = strike(word, "z", np.random.default_rng(seed)).strokes[2:]
+        assert len(z) > 4  # wobbly lines, not 4 corners
+        assert z[:, 0].min() <= 0.05 and z[:, 0].max() >= 1.95
+        dirs.add(bool(z[0, 0] < z[-1, 0]))
+        top, bottom = z[: len(z) // 3, 1].mean(), z[-(len(z) // 3):, 1].mean()
+        gaps.append(bottom - top)
+        ends.append(z[:, 0].max())
+    assert dirs == {True, False}
+    assert min(gaps) > 0.05 and np.ptp(gaps) > 0.04 and np.ptp(ends) > 0.05
 
 
 def test_at_least_two_strike_outs_per_page():

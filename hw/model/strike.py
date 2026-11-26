@@ -76,28 +76,46 @@ def pick_shape(style: Style, rng) -> str:
     return _pick(shapes, rng) if shapes else "single"
 
 
+def _line(x0: float, x1: float, y0: float, y1: float, rng, n: int = 6) -> np.ndarray:
+    """A hand-drawn straight line: points along it with a small wobble."""
+    t = np.linspace(0, 1, n)
+    pts = np.column_stack([x0 + (x1 - x0) * t, y0 + (y1 - y0) * t])
+    pts[1:-1] += rng.normal(0, 0.012, (n - 2, 2))
+    return pts
+
+
 def strike(word: Word, shape: str, rng) -> Word:
     """The word with a strike-out drawn over it, through the middle of its letters, in the pen width of the word.
 
     The middle is the median height of the ink: most ink is in the letter bodies, so ascenders do not lift it.
-    single and double are straight cuts; z is a double cut joined by a diagonal, drawn as one stroke.
+    single and double are straight cuts; z is two cuts joined by a diagonal, drawn as one stroke. Each cut
+    gets its own overshoot, tilt and wobble, and a z runs left or right (owner, 2026-11-26: z cuts looked too neat).
     """
     pts = np.concatenate(word.strokes)
-    lo, hi = pts[:, 0].min() - 0.1, pts[:, 0].max() + 0.1
+    lo, hi = pts[:, 0].min(), pts[:, 0].max()
     mid = float(np.clip(np.median(pts[:, 1]), -0.35, -0.03))
     pen = float(np.median(word.widths))
+    tilt = np.tan(np.radians(rng.uniform(-5, 5)))
+    def ends():
+        return lo - rng.uniform(0.0, 0.2), hi + rng.uniform(0.0, 0.2)
     if shape == "z":
-        top, bottom = mid - 0.06, mid + 0.06
-        z = np.array([[lo, top], [hi, top], [lo, bottom], [hi, bottom]]) + rng.normal(0, 0.015, (4, 2))
-        z[:, 1] = np.minimum(z[:, 1], 0.0)
+        gap = rng.uniform(0.08, 0.18)
+        top, bottom = mid - gap / 2, mid + gap / 2
+        (a0, a1), (b0, b1) = ends(), ends()
+        z = np.concatenate([_line(a0, a1, top, top, rng), _line(a1, b0, top, bottom, rng)[1:],
+                            _line(b0, b1, bottom, bottom, rng)[1:]])
+        if rng.random() < 0.5:  # drawn from the right
+            z[:, 0] = lo + hi - z[:, 0]
         new = [z]
     else:
-        xs = np.linspace(lo, hi, 12)
-        y0 = mid + rng.uniform(-0.03, 0.03)
-        tilt = np.tan(np.radians(rng.uniform(-3, 3)))
         rows = [-0.04, 0.04] if shape == "double" else [0.0]
-        new = [np.column_stack([xs, np.minimum(y0 + d + tilt * (xs - (lo + hi) / 2) + rng.normal(0, 0.005, len(xs)), 0.0)])
-               for d in rows]
+        new = []
+        for d in rows:
+            x0, x1 = ends()
+            y0 = mid + d + rng.uniform(-0.03, 0.03)
+            new.append(_line(x0, x1, y0, y0, rng))
+    cx = (lo + hi) / 2
+    new = [np.column_stack([c[:, 0], np.minimum(c[:, 1] + tilt * (c[:, 0] - cx), 0.0)]) for c in new]
     return Word(word.strokes + new, word.widths + [pen] * len(new), word.hit_limit)
 
 

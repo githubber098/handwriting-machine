@@ -105,3 +105,12 @@ def test_word_above_stays_on_the_page():
     items = [box() for _ in range(15)] + [Edit([box(1.0)], [box(4.0)])]
     [page] = layout(items, style(), np.random.default_rng(0))
     assert right(page[16]) <= LINE_WIDTH and base(page[16]) == pytest.approx(ABOVE_Y)
+
+
+def test_one_cut_crosses_all_struck_words():
+    # The owner strikes a run of words with one cut (2026-11-26).
+    [page] = layout([box(), Edit([box(), box(), box()], [], shape="single"), box()], style(), np.random.default_rng(0))
+    words, cut = page[1:4], page[4]
+    assert len(cut.strokes) == 1
+    assert left(cut) < left(words[0]) and right(cut) > right(words[-1])
+    assert -0.5 <= base(cut) <= 0.0  # through the letters of its own line

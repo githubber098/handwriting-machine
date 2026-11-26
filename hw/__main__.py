@@ -349,7 +349,7 @@ def cmd_page(a):
     from hw.model.data import VocabError
     from hw.model.page import LINES, MAX_PAGES, NEAT_SIZE, WORDS_PER_PAGE, Edit, layout, tokens
     from hw.model.render import render_page
-    from hw.model.strike import Drafts, pick_shape, plan_edits, strike
+    from hw.model.strike import Drafts, pick_shape, plan_edits
     f = Path(a.text)
     text = f.read_text(encoding="utf-8") if f.suffix == ".txt" and f.is_file() else a.text
     toks = tokens(text)
@@ -383,14 +383,14 @@ def cmd_page(a):
             t = plan[i]
             if isinstance(t, tuple):
                 shape = pick_shape(style, rng)
-                drafts = [strike(word(d), shape, rng) for d in t[1]]
+                drafts = [word(d) for d in t[1]]
                 struck += len(drafts)
                 if t[0] == "above":
                     above = [word(x) for x in plan[i + 1:i + 1 + t[2]]]
-                    items.append(Edit(drafts, above))
+                    items.append(Edit(drafts, above, shape=shape))
                     i += 1 + t[2]
                     continue
-                items.append(Edit(drafts, [], tight=t[0] == "start"))
+                items.append(Edit(drafts, [], tight=t[0] == "start", shape=shape))
             else:
                 items.append(None if t is None else word(t))
             i += 1
