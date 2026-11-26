@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from hw.model.page import ABOVE_Y, LINE_WIDTH, LINES, NEAT_OFFSET, Edit, layout, tokens
+from hw.model.page import ABOVE_Y, FIRST_LINE, LINE_WIDTH, LINES, NEAT_OFFSET, Edit, layout, tokens
 from hw.model.render import Style, Word
 
 
@@ -19,7 +19,7 @@ def box(w=1.0):
 
 def left(w): return np.concatenate(w.strokes)[:, 0].min()
 def right(w): return np.concatenate(w.strokes)[:, 0].max()
-def base(w): return np.concatenate(w.strokes)[:, 1].max()
+def base(w): return np.concatenate(w.strokes)[:, 1].max() - FIRST_LINE  # 0 is the first writing line
 
 
 def lines_of(page):
@@ -42,8 +42,9 @@ def test_text_flows_onto_a_second_page():
     for _ in range(40):
         words += [box(), None]
     pages = layout(words, style(), np.random.default_rng(0))
-    assert len(pages) == 2 and len(pages[0]) == LINES
-    assert base(pages[1][0]) == pytest.approx(0.0)
+    # The top ruled line stays empty, as on the owner's full notebook pages.
+    assert len(pages) == 2 and len(pages[0]) == LINES - FIRST_LINE
+    assert base(pages[0][0]) + FIRST_LINE == pytest.approx(1.0) and base(pages[1][0]) == pytest.approx(0.0)
 
 
 def test_word_wider_than_a_line_gets_its_own_line():
@@ -95,7 +96,7 @@ def test_drift_tilts_a_line():
 def test_trailing_newlines_open_no_empty_page():
     assert tokens("a\nb\n\n") == ["a", None, "b"]
     words = []
-    for t in tokens("\n".join(["w"] * LINES) + "\n"):
+    for t in tokens("\n".join(["w"] * (LINES - FIRST_LINE)) + "\n"):
         words.append(None if t is None else box())
     assert len(layout(words, style(), np.random.default_rng(0))) == 1
 

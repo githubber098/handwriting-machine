@@ -10,6 +10,7 @@ from hw.model.render import Style, Word
 
 # Measured on the 6 checked notebook pages (2026-11-26).
 LINES = 34          # ruled lines per page
+FIRST_LINE = 1      # the top ruled line stays empty, as on the owner's full pages
 LINE_WIDTH = 25.0   # from the margin line to the right page edge
 MARGIN = 3.0        # paper left of the margin line
 TOP = 2.0           # paper above the first ruled line
@@ -58,13 +59,13 @@ def layout(words: list[Word | Edit | None], style: Style, rng: np.random.Generat
     right_min = float(np.min(style.right_end))
     mean_gap = float(np.mean(style.gap))
     pages: list[list[Word]] = [[]]
-    state = {"k": -1}
+    state = {"k": FIRST_LINE - 1}
 
     def new_line():
         state["k"] += 1
         if state["k"] == LINES:
             pages.append([])
-            state["k"] = 0
+            state["k"] = FIRST_LINE
         state.update(x=None, start=float(rng.choice(style.left_margin)), slope=float(rng.choice(style.drift_slope)),
                      prev=None, tight=False)
 
