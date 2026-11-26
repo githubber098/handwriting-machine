@@ -16,6 +16,8 @@ KINDS = {"above": 7, "delete": 6, "start": 2}  # correction above; struck word, 
 ABOVE_RUN = {1: 4, 2: 2, 3: 1}                 # struck draft words under a correction
 ABOVE_WORDS = {1: 6, 2: 1}                     # real words written above them
 TRIES = 20
+MIN_PER_PAGE = 2   # owner (2026-11-26): at least 2 strike-outs on a page
+PAGE_WORDS = 300   # about one full page of words
 
 
 def _pick(counts: dict, rng: np.random.Generator):
@@ -36,7 +38,7 @@ class Drafts:
 
     @classmethod
     def train(cls, text: str) -> "Drafts":
-        ws = [w for w in words_of(text, "roman") if all(c in VOCAB for c in w)]
+        ws = [w for w in words_of(text, "roman") if w.isalpha() and all(c in VOCAB for c in w)]  # no "41st" drafts
         tri, bi = {}, {}
         for a, b, c in zip(ws, ws[1:], ws[2:]):
             tri.setdefault((a, b), Counter())[c] += 1
@@ -69,29 +71,26 @@ class Drafts:
 
 
 def pick_shape(style: Style, rng) -> str:
-    return _pick(style.strike_shapes, rng) if style.strike_shapes else "single"
-
-
-SCRIBBLE_STEP = 0.05  # pitch between the turns of a scribble; the owner's scribbles are dense
+    """single, double or z. The owner's scribble tags were pointers and dashes; the owner wants a z cut there."""
+    shapes = {("z" if k == "scribble" else k): v for k, v in style.strike_shapes.items()}
+    return _pick(shapes, rng) if shapes else "single"
 
 
 def strike(word: Word, shape: str, rng) -> Word:
     """The word with a strike-out drawn over it, through the middle of its letters, in the pen width of the word.
 
     The middle is the median height of the ink: most ink is in the letter bodies, so ascenders do not lift it.
+    single and double are straight cuts; z is a double cut joined by a diagonal, drawn as one stroke.
     """
     pts = np.concatenate(word.strokes)
     lo, hi = pts[:, 0].min() - 0.1, pts[:, 0].max() + 0.1
     mid = float(np.clip(np.median(pts[:, 1]), -0.35, -0.03))
     pen = float(np.median(word.widths))
-    if shape == "scribble":
-        half = int((hi - lo) / SCRIBBLE_STEP)
-        x = np.linspace(lo, hi, half + 1)
-        x = np.concatenate([x, x[::-1][1:]])  # across and back, as a pen scribbles
-        up = np.arange(len(x)) % 2 == 1
-        y = np.where(up, mid - 0.12, mid + 0.09) + rng.normal(0, 0.02, len(x))
-        x = np.clip(x + rng.normal(0, 0.015, len(x)), lo, hi)
-        new = [np.column_stack([x, np.clip(y, -0.35, 0.0)])]
+    if shape == "z":
+        top, bottom = mid - 0.06, mid + 0.06
+        z = np.array([[lo, top], [hi, top], [lo, bottom], [hi, bottom]]) + rng.normal(0, 0.015, (4, 2))
+        z[:, 1] = np.minimum(z[:, 1], 0.0)
+        new = [z]
     else:
         xs = np.linspace(lo, hi, 12)
         y0 = mid + rng.uniform(-0.03, 0.03)
@@ -111,11 +110,17 @@ def plan_edits(words: list[str | None], style: Style, drafts: Drafts, rng, on: b
     """
     if not on:
         return list(words)
+    hits = [w is not None and rng.random() < style.strike_rate for w in words]
+    real = [i for i, w in enumerate(words) if w is not None and w[:1].isalpha()]
+    need = MIN_PER_PAGE * -(-len(real) // PAGE_WORDS)
+    if real and sum(hits) < need:  # spread the missing events over the text
+        for i in rng.choice(real, min(need, len(real)), replace=False)[:need - sum(hits)]:
+            hits[i] = True
     out, pending, prev, taken = [], False, [], 0
     for i, w in enumerate(words):
         if taken:  # this word goes above the draft of an earlier event
             taken -= 1
-        elif w is not None and (rng.random() < style.strike_rate or pending):
+        elif w is not None and (hits[i] or pending):
             pending = True
             if w[:1].isalpha():
                 run = []

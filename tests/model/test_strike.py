@@ -43,7 +43,7 @@ def test_draft_compares_words_without_punctuation():
 def test_strike_adds_strokes_over_the_word():
     word = Word([np.array([[0, 0], [1.0, -0.4], [2.0, 0]])], [0.05])
     rng = np.random.default_rng(0)
-    for shape, n in (("single", 1), ("double", 2), ("scribble", 1)):
+    for shape, n in (("single", 1), ("double", 2), ("z", 1)):
         out = strike(word, shape, rng)
         new = out.strokes[1:]
         assert len(new) == n and len(out.widths) == 1 + n and out.widths[-1] == 0.05
@@ -110,10 +110,28 @@ def test_strike_line_goes_through_the_middle_of_the_letters():
             assert all(-0.2 <= s[:, 1].mean() <= 0.0 for s in new)
 
 
-def test_scribble_is_dense_and_covers_the_letters():
-    # A scribble with 6 to 10 turns looked like the letters "MMW" (2026-11-26).
-    out = strike(_tall_word(), "scribble", np.random.default_rng(0)).strokes[2:]
-    [s] = out
-    turns = (np.diff(np.sign(np.diff(s[:, 1]))) != 0).sum()
-    assert turns >= 2.0 / 0.06
-    assert s[:, 1].min() >= -0.35 and s[:, 1].max() <= 0.05
+def test_scribbles_become_z_cuts():
+    # The owner's scribble tags were pointers and dashes; the owner wants a z-shaped double cut (2026-11-26).
+    from hw.model.strike import pick_shape
+    shapes = {pick_shape(style(0.0), np.random.default_rng(s)) for s in range(200)}
+    assert shapes == {"single", "double", "z"}
+    word = _tall_word()
+    [z] = strike(word, "z", np.random.default_rng(0)).strokes[2:]
+    assert len(z) == 4
+    (x0, y0), (x1, y1), (x2, y2), (x3, y3) = z
+    assert x0 < x1 and x2 < x1 and x2 < x3  # across, back down to the left, across again
+    assert y2 > y1 + 0.08 and y3 > y0 + 0.08  # the bottom cut is below the top cut
+    assert x0 <= 0.0 and x1 >= 2.0
+
+
+def test_at_least_two_strike_outs_per_page():
+    from hw.model.strike import MIN_PER_PAGE, PAGE_WORDS
+    for n in (256, 2 * PAGE_WORDS):
+        out = plan_edits(["model"] * n, style(0.0), Drafts.train(CORPUS), np.random.default_rng(0), on=True)
+        assert sum(isinstance(t, tuple) for t in out) >= MIN_PER_PAGE * -(-n // PAGE_WORDS)
+
+
+def test_drafts_are_letters_only():
+    d = Drafts.train("the 41st cat sat. the 41st dog ran.")
+    for seed in range(50):
+        assert all(w.isalpha() for w in d.draft(["the"], ["cat"], 1, np.random.default_rng(seed)))
