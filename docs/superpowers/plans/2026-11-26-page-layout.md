@@ -46,7 +46,7 @@
 - Produces: `make_word(net, norm, word: str, bias: float, seed: int | None, style: Style, rng: np.random.Generator, size: float = 1.0) -> Word` in `write.py`. Its leftmost ink is at x = 0 and its `word_baseline` is at y = 0.
 
 - [ ] **Step 1: Write the failing tests**
-  - `test_style_has_page_stats(tmp_path)`: a stats file with `left_margin [-1.5, 0.1, 0.2, 0.3 …]`, `right_end`, `drift_slope`, `strike_rate 0.014`, `strike_shapes {"single": 8, "double": 3, "scribble": 5}` loads into those fields; `style.left_margin.min() >= -0.2` (ruling: negative starts are bullets and arrows, which `page` does not write, so `left_margin` is clipped at −0.2 after trimming).
+  - `test_style_has_page_stats(tmp_path)`: a stats file with `left_margin [-1.5, 0.1, 0.2, 0.3 …]`, `right_end`, `drift_slope`, `strike_rate 0.014`, `strike_shapes {"single": 8, "double": 3, "scribble": 5}` loads into those fields; `style.left_margin.min() >= 0` (owner, 2026-11-26: lines that start left of the margin line begin with a pointer such as "->" or "1."; they are left out of `left_margin`, not moved).
   - `test_missing_page_stats_names_the_command(tmp_path)`: stats with `ink_bgr` but no `right_end` raises `StyleError` whose text contains `hw notebook stats`.
   - `test_make_word_starts_at_zero(monkeypatch)`: with `write_word` patched to return a fixed word, `make_word(...).strokes` has min x 0 and `word_baseline` 0 (±1e-6), and `size=1.05` makes it 1.05 times as wide as `size=1.0`.
 - [ ] **Step 2:** Run `uv run pytest tests/model -q`. Expected: the 3 new tests fail.

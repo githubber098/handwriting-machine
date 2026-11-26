@@ -117,8 +117,11 @@ def test_style_has_page_stats(tmp_path):
                                        "ink_bgr": [95, 67, 64], "ink_sd": 8.0} | PAGE | {"left_margin": margins,
                                        "right_end": [0.2, 0.8, 1.9], "drift_slope": [-0.01, 0.0, 0.02]}}))
     s = load_style(f, tmp_path / "none.json")
-    # Starts left of the margin line are bullets and arrows, which pages do not write.
-    assert s.left_margin.min() >= -0.2 and s.left_margin.max() <= 0.8
+    # Starts left of the margin line are pointers ("->", "1."), which pages do not write (owner, 2026-11-26).
+    # They are left out, not moved to the margin line: moved, a quarter of the lines crossed it.
+    assert s.left_margin.min() >= 0 and s.left_margin.max() <= 0.8
+    from hw.model.render import _middle
+    assert len(s.left_margin) == (_middle(margins) >= 0).sum()
     assert len(s.right_end) and len(s.drift_slope)
     assert s.strike_rate == 0.014 and s.strike_shapes == {"single": 8, "double": 3, "scribble": 5}
 

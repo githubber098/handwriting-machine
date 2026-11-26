@@ -18,7 +18,6 @@ LINE = (200, 200, 200)
 # strokes, and the measured gaps looked too wide.
 PEN = 0.385 / 7.5  # pitch units: a 0.385 mm pen on the 7.5 mm line gap
 GAP_SCALE = 0.6
-MARGIN_MIN = -0.2  # starts further left of the margin line are bullets and arrows, which pages do not write
 TRIM = (5, 95)  # percentiles: outside them are wrong word boxes (gaps of -3 or 16 line gaps, a word a line off)
 
 
@@ -26,6 +25,14 @@ def _middle(values) -> np.ndarray:
     v = np.array(values, float)
     lo, hi = np.percentile(v, TRIM)
     return v[(v >= lo) & (v <= hi)]
+
+
+def _text_starts(margins) -> np.ndarray:
+    """Line starts right of the margin line. Lines that start left of it begin with a pointer ("->", "1."),
+    which pages do not write (owner, 2026-11-26)."""
+    m = _middle(margins)
+    m = m[m >= 0]
+    return m if len(m) else np.zeros(1)
 
 
 class StyleError(ValueError):
@@ -65,7 +72,7 @@ def load_style(stats: Path, calibration: Path) -> Style:
     widths = _middle(r["thickness"])
     return Style(widths * PEN / np.median(widths), _middle(r["gap"]) * GAP_SCALE, _middle(r["baseline_offset"]),
                  tuple(r["ink_bgr"]), float(r["ink_sd"]), cal.get("x_scale", 1.0), cal.get("shear_deg", 0.0),
-                 np.maximum(_middle(r["left_margin"]), MARGIN_MIN), _middle(r["right_end"]),
+                 _text_starts(r["left_margin"]), _middle(r["right_end"]),
                  _middle(r["drift_slope"]), float(r["strike_rate"]), dict(r["strike_shapes"]))
 
 
