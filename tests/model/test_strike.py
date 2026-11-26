@@ -1,0 +1,83 @@
+import time
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from hw.model.render import Style, Word
+from hw.model.strike import Drafts, plan_edits, strike
+
+CORPUS = "the cat sat. the cat ran. a dog sat on the mat. the dog ran to the cat."
+
+
+def style(rate):
+    return Style(thickness=np.array([0.05]), gap=np.array([0.5]), baseline_offset=np.array([0.0]),
+                 ink_bgr=(95.0, 67.0, 64.0), ink_sd=8.0, strike_rate=rate,
+                 strike_shapes={"single": 8, "double": 3, "scribble": 5})
+
+
+def test_draft_is_never_the_real_words():
+    d = Drafts.train(CORPUS)
+    for seed in range(200):
+        out = d.draft(["the"], ["cat"], 1, np.random.default_rng(seed))
+        assert out is not None and out != ["cat"]
+
+
+def test_unknown_context_still_gives_a_draft():
+    out = Drafts.train(CORPUS).draft(["zzz", "qqq"], ["sat"], 1, np.random.default_rng(0))
+    assert len(out) == 1 and out[0] in CORPUS.split(" ") + [w.strip(".") for w in CORPUS.split()]
+
+
+def test_draft_keeps_the_capital():
+    d = Drafts.train(CORPUS)
+    for seed in range(20):
+        assert d.draft(["ran."], ["The"], 2, np.random.default_rng(seed))[0][0].isupper()
+
+
+def test_draft_compares_words_without_punctuation():
+    d = Drafts.train("one two. one two. one three.")
+    for seed in range(50):
+        assert d.draft(["one"], ["two."], 1, np.random.default_rng(seed)) == ["three"]
+
+
+def test_strike_adds_strokes_over_the_word():
+    word = Word([np.array([[0, 0], [1.0, -0.4], [2.0, 0]])], [0.05])
+    rng = np.random.default_rng(0)
+    for shape, n in (("single", 1), ("double", 2), ("scribble", 1)):
+        out = strike(word, shape, rng)
+        new = out.strokes[1:]
+        assert len(new) == n and len(out.widths) == 1 + n and out.widths[-1] == 0.05
+        xs = np.concatenate(new)[:, 0]
+        assert xs.min() <= 0.0 and xs.max() >= 2.0
+        assert np.concatenate(new)[:, 1].max() <= 0.0 + 1e-9
+
+
+def test_event_rate_and_kinds():
+    out = plan_edits(["model"] * 20000, style(0.014), Drafts.train(CORPUS), np.random.default_rng(0), on=True)
+    events = [t for t in out if isinstance(t, tuple)]
+    assert 0.010 <= len(events) / 20000 <= 0.018
+    assert {e[0] for e in events} == {"above", "delete", "start"}
+    assert [t for t in out if isinstance(t, str)] == ["model"] * 20000
+
+
+def test_above_never_takes_words_across_a_new_line():
+    words = (["model", None] * 5000)
+    out = plan_edits(words, style(0.05), Drafts.train(CORPUS), np.random.default_rng(0), on=True)
+    for i, t in enumerate(out):
+        if isinstance(t, tuple) and t[0] == "above":
+            assert all(isinstance(x, str) for x in out[i + 1:i + 1 + t[2]])
+
+
+def test_strikes_off():
+    words = ["a", "b", None, "c"]
+    assert plan_edits(words, style(1.0), Drafts.train(CORPUS), np.random.default_rng(0), on=False) == words
+
+
+def test_training_is_fast():
+    f = Path(__file__).resolve().parents[2] / "data/corpus/roman.txt"
+    if not f.exists():
+        pytest.skip("no corpus")
+    text = f.read_text(encoding="utf-8")
+    t = time.perf_counter()
+    Drafts.train(text)
+    assert time.perf_counter() - t < 1.0
