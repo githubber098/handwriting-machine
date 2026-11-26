@@ -4,7 +4,7 @@ Owner decisions: the pen width is constant along a stroke (2026-11-25) and chang
 (2026-11-26), sampled from the notebook thickness values; one width per word looked generated. Model A has no pressure or speed output.
 """
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import cv2
@@ -18,6 +18,7 @@ LINE = (200, 200, 200)
 # strokes, and the measured gaps looked too wide.
 PEN = 0.385 / 7.5  # pitch units: a 0.385 mm pen on the 7.5 mm line gap
 GAP_SCALE = 0.6
+MARGIN_MIN = -0.2  # starts further left of the margin line are bullets and arrows, which pages do not write
 TRIM = (5, 95)  # percentiles: outside them are wrong word boxes (gaps of -3 or 16 line gaps, a word a line off)
 
 
@@ -40,6 +41,11 @@ class Style:
     ink_sd: float                # grey-level spread of the ink pixels, 0-255
     x_scale: float = 1.0
     shear_deg: float = 0.0
+    left_margin: np.ndarray = field(default_factory=lambda: np.zeros(1))  # line start right of the margin line
+    right_end: np.ndarray = field(default_factory=lambda: np.zeros(1))    # space left at a line break
+    drift_slope: np.ndarray = field(default_factory=lambda: np.zeros(1))  # baseline change per pitch along a line
+    strike_rate: float = 0.0                                              # struck words per word
+    strike_shapes: dict = field(default_factory=dict)                     # counts of single, double, scribble
 
 
 @dataclass
@@ -53,12 +59,14 @@ def load_style(stats: Path, calibration: Path) -> Style:
     stats = Path(stats)
     data = json.loads(stats.read_text()) if stats.exists() else {}
     r = data.get("roman")
-    if not r or "ink_bgr" not in r:
+    if not r or "ink_bgr" not in r or "right_end" not in r:
         raise StyleError("no Roman notebook stats with the ink color. Run: uv run python -m hw notebook stats")
     cal = json.loads(Path(calibration).read_text()) if Path(calibration).exists() else {}
     widths = _middle(r["thickness"])
     return Style(widths * PEN / np.median(widths), _middle(r["gap"]) * GAP_SCALE, _middle(r["baseline_offset"]),
-                 tuple(r["ink_bgr"]), float(r["ink_sd"]), cal.get("x_scale", 1.0), cal.get("shear_deg", 0.0))
+                 tuple(r["ink_bgr"]), float(r["ink_sd"]), cal.get("x_scale", 1.0), cal.get("shear_deg", 0.0),
+                 np.maximum(_middle(r["left_margin"]), MARGIN_MIN), _middle(r["right_end"]),
+                 _middle(r["drift_slope"]), float(r["strike_rate"]), dict(r["strike_shapes"]))
 
 
 def render(words: list[Word], style: Style, seed: int | None, pitch_px: int = 156) -> np.ndarray:
