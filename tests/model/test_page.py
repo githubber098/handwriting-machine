@@ -120,4 +120,22 @@ def test_a_run_of_struck_words_gets_a_single_cut():
     # Two cuts across a run of words looked wrong (owner, 2026-11-26).
     for shape in ("double", "z"):
         [page] = layout([Edit([box(), box()], [], shape=shape)], style(), np.random.default_rng(0))
-        assert len(page[2].strokes) == 1 and len(page[2].strokes[0]) == 6  # one straight hand-drawn line
+        assert len(page[2].strokes) == 1 and len(page[2].strokes[0]) == 14  # one hand-drawn line, not a z
+
+
+def test_next_word_follows_a_cut_closely_but_apart():
+    # Owner (2026-11-27): after a struck word with nothing above, the next word comes a tiny bit after
+    # the cut line: no whole word gap, and not joined to the cut.
+    from hw.model.page import CUT_GAP
+    for seed in range(10):
+        [page] = layout([box(), Edit([box()], [], shape="single"), box()], style(gap=np.array([0.8])),
+                        np.random.default_rng(seed))
+        cut, nxt = page[2], page[3]
+        assert left(nxt) - right(cut) == pytest.approx(CUT_GAP)
+        assert left(nxt) - right(page[1]) < 0.8
+
+
+def test_cut_does_not_reach_the_word_before():
+    for seed in range(20):
+        [page] = layout([box(), Edit([box()], [], shape="single")], style(gap=np.array([0.2])), np.random.default_rng(seed))
+        assert left(page[2]) >= right(page[0]) + 0.05 - 1e-9

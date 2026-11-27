@@ -382,7 +382,7 @@ def cmd_page(a):
         while i < len(plan):
             t = plan[i]
             if isinstance(t, tuple):
-                shape = pick_shape(style, rng)
+                shape = pick_shape(style, rng, " ".join(t[1]))
                 drafts = [word(d) for d in t[1]]
                 struck += len(drafts)
                 if t[0] == "above":
