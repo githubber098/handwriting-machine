@@ -81,3 +81,29 @@ def test_store_round_trip(tmp_path):
     save_store(store, tmp_path / "p.json", 123.0)
     back, mtime = load_store(tmp_path / "p.json")
     assert mtime == 123.0 and np.allclose(back["th"][0], store["th"][0])
+
+
+def _store(*keys, n=3):
+    rng = np.random.default_rng(0)
+    return {k: [to_offsets([np.array(seg(0, 0.4)) + rng.normal(0, 0.01, (3, 2))]) for _ in range(n)] for k in keys}
+
+
+def test_pieces_do_not_overlap():
+    from hw.model.pieces import choose
+    store = _store("the", "he", "her", "er")
+    assert [(a, b) for a, b, _ in choose("there", store, np.random.default_rng(0))] == [(0, 3)]
+    store |= _store("re")
+    assert [(a, b) for a, b, _ in choose("there", store, np.random.default_rng(0))] == [(0, 3), (3, 5)]
+
+
+def test_empty_store_gives_nothing():
+    from hw.model.pieces import choose
+    assert choose("there", {}, np.random.default_rng(0)) == []
+
+
+def test_instance_is_random_but_repeatable():
+    from hw.model.pieces import choose
+    store = _store("th", n=5)
+    pick = lambda s: choose("the", store, np.random.default_rng(s))[0][2]
+    assert np.array_equal(pick(1), pick(1))
+    assert len({pick(s).tobytes() for s in range(50)}) > 1

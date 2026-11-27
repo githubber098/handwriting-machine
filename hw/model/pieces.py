@@ -100,3 +100,22 @@ def save_store(store: dict, path: Path, ckpt_mtime: float) -> None:
 def load_store(path: Path) -> tuple[dict[str, list[np.ndarray]], float]:
     data = json.loads(Path(path).read_text())
     return {k: [np.array(o, np.float32) for o in v] for k, v in data["pieces"].items()}, data["ckpt_mtime"]
+
+
+def choose(word: str, store: dict, rng) -> list[tuple[int, int, np.ndarray]]:
+    """(start, end, offsets) of recorded pieces for the word: left to right, a triplet before a pair, no overlap.
+
+    Each piece is a random recorded instance, so the same pair does not look the same every time.
+    """
+    out, i = [], 0
+    while i < len(word):
+        for n in (3, 2):
+            key = word[i:i + n]
+            if len(key) == n and key in store:
+                inst = store[key]
+                out.append((i, i + n, inst[int(rng.integers(len(inst)))]))
+                i += n
+                break
+        else:
+            i += 1
+    return out
