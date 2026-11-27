@@ -14,7 +14,6 @@ import torch
 from hw.model.data import Item, encode
 from hw.model.strokes import from_offsets, to_offsets
 
-LATE = 0.3            # a stroke that starts this far left of earlier strokes was drawn late (a t-bar, a touch-up)
 MIN_INSTANCES = 3     # fewer recorded shapes repeat on every page and look like a font (spec 2)
 WIDTH_RANGE = (0.8, 1.25)  # of the median width of a piece: wider or narrower cuts took a wrong stroke
 
@@ -36,16 +35,23 @@ def _raw_places(net, norm, it: Item) -> list[tuple[int, int, float]]:
     return [(a, b, float(pos[a:b].mean())) for a, b in _spans(it.offsets)]
 
 
+NEAR = 0.1  # pitch: a stroke that starts inside earlier ink and ends its middle this close goes with that ink
+
+
 def fix_late(it: Item, places: list[tuple[int, int, float]]) -> list[tuple[int, int, float]]:
-    """A late stroke takes the place of the earlier stroke it overlaps most in x: the attention had moved on."""
+    """A stroke that starts inside the ink drawn before it and has its middle near it (a t-bar, an i-dot, a touch-up) takes the place
+    of the earlier stroke nearest its middle: the attention had already moved on to the next letter."""
     pts = np.cumsum(it.offsets[:, :2].astype(float), axis=0)
-    out, right = [], -np.inf
+    out, spans, right = [], [], -np.inf
     for a, b, place in places:
         lo, hi = pts[a:b, 0].min(), pts[a:b, 0].max()
-        if out and lo < right - LATE:
-            overlap = [min(hi, pts[c:d, 0].max()) - max(lo, pts[c:d, 0].min()) for c, d, _ in out]
-            place = out[int(np.argmax(overlap))][2]
+        mid = (lo + hi) / 2
+        if out and lo < right and mid < right + NEAR:
+            dist = [max(s_lo - mid, mid - s_hi, 0.0) for s_lo, s_hi in spans]
+            k = len(dist) - 1 - int(np.argmin(dist[::-1]))  # the latest of the nearest strokes
+            place = out[k][2]
         out.append((a, b, place))
+        spans.append((lo, hi))
         right = max(right, hi)
     return out
 

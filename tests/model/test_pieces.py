@@ -107,3 +107,10 @@ def test_instance_is_random_but_repeatable():
     pick = lambda s: choose("the", store, np.random.default_rng(s))[0][2]
     assert np.array_equal(pick(1), pick(1))
     assert len({pick(s).tobytes() for s in range(50)}) > 1
+
+
+def test_bar_drawn_right_after_the_stem_stays_with_its_t():
+    # "at": a, t stem, then the t-bar at once; the attention had moved past "t" (cut as "al", 2026-11-27).
+    it = item("ate", [seg(0, 0.2), [[0.35, 0], [0.35, -0.5]], [[0.27, -0.3], [0.45, -0.3]], seg(0.55, 0.75)])
+    raw = [(0, 3, 0.0), (3, 5, 1.0), (5, 7, 1.6), (7, 10, 2.0)]
+    assert [p[2] for p in fix_late(it, raw)] == [0.0, 1.0, 1.0, 2.0]
