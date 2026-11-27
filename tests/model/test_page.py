@@ -120,7 +120,7 @@ def test_a_run_of_struck_words_gets_a_single_cut():
     # Two cuts across a run of words looked wrong (owner, 2026-11-26).
     for shape in ("double", "z"):
         [page] = layout([Edit([box(), box()], [], shape=shape)], style(), np.random.default_rng(0))
-        assert len(page[2].strokes) == 1 and len(page[2].strokes[0]) == 6  # one straight hand-drawn line
+        assert len(page[2].strokes) == 1 and len(page[2].strokes[0]) == 14  # one hand-drawn line, not a z
 
 
 def test_next_word_follows_a_cut_closely_but_apart():

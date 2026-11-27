@@ -144,3 +144,14 @@ def test_drafts_are_letters_only():
     d = Drafts.train("the 41st cat sat. the 41st dog ran.")
     for seed in range(50):
         assert all(w.isalpha() for w in d.draft(["the"], ["cat"], 1, np.random.default_rng(seed)))
+
+
+def test_cut_lines_bend_like_a_hand():
+    # Owner (2026-11-27): single and z cuts were too straight.
+    from hw.model.strike import _line
+    bends = []
+    for seed in range(30):
+        p = _line(0.0, 2.0, -0.1, -0.1, np.random.default_rng(seed))
+        assert len(p) >= 10
+        bends.append(np.ptp(p[:, 1]))
+    assert np.median(bends) >= 0.03 and max(bends) <= 0.15
