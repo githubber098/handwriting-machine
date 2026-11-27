@@ -1,6 +1,6 @@
 # Writing machine: design (draft)
 
-Status: draft, 2026-11-27. The frame is sized for the owner's notebook. The page turner is not designed yet.
+Status: draft, 2026-11-27. The frame is sized for the owner's notebook. The page turner is a first draft to test on the real notebook.
 
 ## 1. Intent
 
@@ -66,9 +66,28 @@ This is a side project.
 
 `hardware/assembly.py` places every part and reports overlaps with the pen at the four corners of its travel (0 clashes, 2026-11-27). The check found a deliberate 10 mm overtravel, so it works.
 
-## 7. Open
+## 7. Page turner (draft)
 
-- Page turner: how to lift exactly one sheet (roller, light suction or air), the swing arm, and clamps that flatten the pages again.
+The notebook has 50 sheets (100 pages). Writing may start on any page, so the right-hand stack is anything from about 5 mm down to one sheet, and the left-hand stack grows to match.
+
+The machine copies the owner's own way (video, 2026-11-27): bend the stack, rub the top sheet free, turn it.
+
+1. The gantry parks at the back.
+2. **Lifter** (MG90S, front right): its paddle always lies under the front-right corner of the book. It lifts the corner and bends the right-hand stack, so the sheet edges fan apart.
+3. **Rub pad** (SG90 on the pen carriage, rubber pad): the carriage moves the pad over the top sheet near the corner (x about 160-170 mm), lowers it, and moves about 10 mm toward the staples. Only the top sheet slides and lifts. This uses the CoreXY motion, so no extra motor.
+4. **Page arm** (MG996R at the staples, in front of the book): the arm rests on the left. It swings right, its finger (pointing into the book, along the shaft) slides under the lifted corner, and it swings back left with the sheet.
+5. **Clamps** (2 x MG90S, outer page edges): their pads lift during the turn and press both outer page edges flat again before writing.
+6. The webcam checks that exactly one sheet turned (ruled lines, margin, and the page number if there is one). If the check fails, the machine stops.
+
+Builder's calls (check these):
+- All turner servos lie on their side and stay under 22 mm, so the pen carriage passes over them.
+- **Soft limit:** the pen stays at x >= -190 mm (left pages have a 20-30 mm margin on their outer side). At the far front-left the rub bracket would hit the front-left rod corner otherwise.
+- **Control:** GRBL drives only one servo (the pen lift). The 5 turner servos and the rub servo need a second controller: a PCA9685 servo board (16 channels) on a second small board, or the Uno Q's microcontroller.
+- The turner is the riskiest part. Print and test it on the real notebook before the rest is final: lifter angle, pad rubber and pressure, rub distance, and the arm finger length are all guesses.
+
+## 8. Open
+
+- Page turner: test on the real notebook (section 7).
 - Belt paths: the idler positions follow a stacked CoreXY, but no belt is drawn or measured yet.
 - Fits (`PRESS`, `SLIDE`) need a test print on the owner's printer.
 - The 500 mm X rods sag about 0.1 mm in the middle under their own weight. This changes the pen pressure a little, not the pen position. Upgrade to 10 mm rods or MGN12 rails if the line thickness varies across the page.

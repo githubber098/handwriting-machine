@@ -88,6 +88,8 @@ def pen_carriage():
     arms = (H / 2 + 4, -H / 2 - 14)  # z of the top and bottom arm centres; each arm is 5 thick
     top, bottom = arms[0] + 2.5, arms[1] - 2.5
     body += Pos(0, plate_y, (top + bottom) / 2) * Box(L, 6, top - bottom)  # the plate reaches both arms
+    for z in (-2, -14):  # two M3 holes for the rub pad bracket (page turner)
+        body -= bore_y(M3, 7, x=-L / 2 + 5, y=plate_y, z=z)
     for z in arms:
         arm = Pos(0, plate_y - 10, z) * Box(34, 20, 5)
         for x in (-GUIDE_X, GUIDE_X):
@@ -206,9 +208,83 @@ def camera_plate():
     return body
 
 
+# ---------- Page turner (draft: test on the real notebook first) ----------
+# Servos lie on their side with the shaft along +y, so they stay below the pen carriage (22 mm above the board).
+MG90S = (22.8, 12.2, 22.7, 32.5, 27.8)   # body length, width, height (without shaft), tab length, tab hole spacing
+MG996R = (40.7, 19.7, 37.0, 54.0, 49.5)
+
+
+def servo_cradle(servo, base=2.0, wall=2.0):
+    """Holds a servo on its side: the body lies along x, its width is the height, the shaft points to +y.
+    Screws to the base board through two flanges. Origin: on the board under the shaft face.
+    Thin walls keep an MG90S cradle under 20 mm, below the pen carriage."""
+    length, width, height, tabs, holes = servo
+    top = base + wall + width + wall
+    body = box(-length / 2 - wall, length / 2 + wall, -height, 0, 0, top)
+    body -= box(-length / 2 - 0.2, length / 2 + 0.2, -height - 1, 0.1, base + wall - 0.2, base + wall + width + 0.2)
+    body -= box(-tabs / 2 - 0.2, tabs / 2 + 0.2, -3, 0.1, base + wall - 0.2, base + wall + width + 0.2)  # tab slot
+    for sx in (-1, 1):
+        body -= bore_y(2.2, 10, x=sx * holes / 2, y=-1, z=base + wall + width / 2)  # self-tapping screws for the tabs
+        x0, x1 = sorted((sx * (length / 2 + wall), sx * (length / 2 + wall + 12)))
+        flange = box(x0, x1, -height, 0, 0, base)
+        flange -= bore_z(4.5, base + 1, sx * (length / 2 + wall + 6), -height / 2, base / 2)
+        body += flange
+    return body
+
+
+def shaft_z(servo, base=2.0, wall=2.0):
+    """Height of the servo shaft above the board in its cradle."""
+    return base + wall + servo[1] / 2
+
+
+def horn_hub(d=7.0):
+    """The part of an arm that fits on a servo horn: a disc with a centre screw hole."""
+    return Cylinder(d, 4) - Cylinder(1.6, 5)
+
+
+# Finger parts: the hub axis is local z (the servo shaft), the arm runs along local -x, local +y is "down"
+# once placed (assembly.py places them with a Plane whose z is the shaft).
+
+def lifter_finger():
+    """Lifts the front-right corner of the book to bend the stack. The flat paddle always lies under the corner."""
+    arm = horn_hub() + Pos(-35, 0, 0) * Box(70, 10, 4)
+    return arm + Pos(-80, 4.25, 0) * Box(30, 1.5, 20)       # paddle at the bottom edge of the arm
+
+
+def clamp_finger():
+    """Presses the outer edge of a page flat while the machine writes. Glue a rubber foot under the pad."""
+    arm = horn_hub() + Pos(-10, 0, 0) * Box(20, 4, 8)
+    return arm + Pos(-20, 3, 0) * Box(10, 2, 12)             # pad under the arm end
+
+
+def page_arm():
+    """Turns the sheet. The arm swings about the servo shaft at the staples; the finger at its end points along
+    the shaft, into the book, and slides under the lifted corner. Print flat: 230 mm fits a 256 mm bed corner to corner."""
+    arm = horn_hub(8) + Pos(-110, 0, 0) * Box(220, 8, 3)
+    return arm + Pos(-218, 0, 22) * Box(4, 8, 44)
+
+
+def rub_bracket():
+    """Bolts to the front face of the pen carriage plate (two M3 holes, left end). An SG90 stands in the seat with
+    its shaft pointing forward; its horn swings the rub lever down to the page. Origin: on the plate face."""
+    plate = Box(14, 4, 26) - bore_y(M3, 5, z=6) - bore_y(M3, 5, z=-6)
+    seat = Pos(-16, -14, 0) * Box(SG90[1] + 6, 24, SG90[0] + 6)
+    seat -= Pos(-16, -15.6, 0) * Box(SG90[1] + 0.4, 23, SG90[0] + 0.4)   # open at the front: the servo slides in
+    return plate + seat
+
+
+def rub_lever():
+    """On the SG90 horn. Its pad presses the top sheet; the carriage then moves toward the staples (the thumb rub).
+    Glue a 15 x 15 mm piece of rubber (an eraser slice works) under the pad."""
+    return horn_hub() + Pos(0, -20, 0) * Box(8, 40, 4) + Pos(0, -42, -3) * Box(18, 15, 4)
+
+
 PARTS = {"pen_carriage": pen_carriage, "pen_slider": pen_slider, "y_carriage": y_carriage,
          "motor_mount": motor_mount, "idler_corner": idler_corner, "mast_foot": mast_foot,
-         "arm_elbow": arm_elbow, "camera_plate": camera_plate}
+         "arm_elbow": arm_elbow, "camera_plate": camera_plate,
+         "cradle_mg90s": lambda: servo_cradle(MG90S), "cradle_mg996r": lambda: servo_cradle(MG996R),
+         "lifter_finger": lifter_finger, "clamp_finger": clamp_finger, "page_arm": page_arm,
+         "rub_bracket": rub_bracket, "rub_lever": rub_lever}
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)

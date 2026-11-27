@@ -19,6 +19,7 @@ GAP = 1.0                                  # the moving parts stop this far from
 YC_HALF = (p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2
 G_MAX = Y_ROD / 2 - 20 - YC_HALF - GAP     # gantry travel: the rod clamps take 20 mm at each end
 PX_MAX = XR - p.YC_IN - (2 * p.LM8[1] + 2) / 2 - GAP
+PX_MIN = -190.0   # soft limit: left pages have a 20-30 mm margin on their outer side, and the rub bracket needs the room
 MAST_Y = 240.0                             # the webcam mast stands behind the gantry, between the motors
 MAST_H = 430.0                             # mast length: the webcam ends up about 400 mm above the book
 BOOK_Y = p.PEN_Y                           # the book centre sits under the pen when the gantry is centred
@@ -31,7 +32,7 @@ def left_right(shape, x, y, z):
 
 def frame():
     rz = p.ROD_Z
-    out = {"base_board": Pos(0, 14, -6) * __import__("build123d").Box(600, 500, 12),
+    out = {"base_board": Pos(0, -6, -6) * __import__("build123d").Box(600, 540, 12),
            "open_book": Pos(0, BOOK_Y, BOOK_T / 2) * __import__("build123d").Box(2 * PAGE[0], PAGE[1], BOOK_T)}
     out["motor_mount_L"], out["motor_mount_R"] = left_right(p.motor_mount(), XR, Y_ROD / 2, rz)
     out["idler_corner_L"], out["idler_corner_R"] = left_right(p.idler_corner(), XR, -Y_ROD / 2, rz)
@@ -45,6 +46,25 @@ def frame():
     arm_len = MAST_Y - 25 - BOOK_Y
     out["arm"] = Pos(0, MAST_Y - 25 - arm_len / 2, MAST_H + 5) * B(20, arm_len, 20)     # bought extrusion
     out["camera_plate"] = Pos(0, BOOK_Y, MAST_H + 5) * p.camera_plate()
+    # Page turner, at rest. A finger is placed with a Plane: z along the servo shaft, x opposite to the arm,
+    # so local +y (the "down" side of the arm) points down.
+    def finger(shape, hub, shaft, arm, tilt_deg=0.0):
+        import math
+        t = math.radians(tilt_deg)
+        ax = [-c for c in arm]                         # local -x runs along the arm
+        x_dir = (ax[0] * math.cos(t), ax[1] * math.cos(t), math.sin(t) if True else 0)
+        return Plane(origin=hub, x_dir=x_dir, z_dir=shaft).location * shape
+    zl = p.shaft_z(p.MG90S)
+    front = BOOK_Y - PAGE[1] / 2
+    out["lifter_cradle"] = Pos(192, front - 26, 0) * Rot(0, 0, -90) * p.servo_cradle(p.MG90S)
+    out["lifter_finger"] = finger(p.lifter_finger(), (194.5, front - 26, zl), (1, 0, 0), (0, 1, 0), 3.0)
+    for side, sx in (("R", 1), ("L", -1)):
+        cradle = Pos(215, BOOK_Y, 0) * Rot(0, 0, 90) * p.servo_cradle(p.MG90S)
+        out[f"clamp_cradle_{side}"] = cradle if sx > 0 else mirror(cradle, Plane.YZ)
+        out[f"clamp_finger_{side}"] = finger(p.clamp_finger(), (sx * 212.5, BOOK_Y, zl), (-sx, 0, 0), (0, -1, 0))
+    za = p.shaft_z(p.MG996R)
+    out["page_arm_cradle"] = Pos(0, -205, 0) * p.servo_cradle(p.MG996R)
+    out["page_arm"] = finger(p.page_arm(), (0, -203 + 2, za), (0, 1, 0), (-1, 0, 0))   # rests on the left
     rod_y = Rot(90, 0, 0) * Cylinder(p.ROD / 2, Y_ROD)
     out["y_rod_L"], out["y_rod_R"] = Pos(-XR, 0, rz) * rod_y, Pos(XR, 0, rz) * rod_y
     return out
@@ -55,6 +75,8 @@ def gantry(g, px):
     out = {}
     out["y_carriage_L"], out["y_carriage_R"] = left_right(p.y_carriage(), XR, g, rz)
     out["pen_carriage"] = Pos(px, g, rz) * p.pen_carriage()
+    plate_face = -(p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2 - 6        # front face of the carriage plate
+    out["rub_bracket"] = Pos(px - 20, g + plate_face - 2, rz - 8) * p.rub_bracket()
     rod_x = Rot(0, 90, 0) * Cylinder(p.ROD / 2, 2 * 250.0)
     out["x_rod_F"], out["x_rod_B"] = Pos(0, g - p.X_GAP / 2, rz) * rod_x, Pos(0, g + p.X_GAP / 2, rz) * rod_x
     return out
@@ -66,7 +88,8 @@ HELD = {frozenset(s) for s in (("y_rod_L", "motor_mount_L"), ("y_rod_L", "idler_
                                ("x_rod_F", "y_carriage_L"), ("x_rod_F", "y_carriage_R"), ("x_rod_F", "pen_carriage"),
                                ("x_rod_B", "y_carriage_L"), ("x_rod_B", "y_carriage_R"), ("x_rod_B", "pen_carriage"),
                                ("base_board", "open_book"), ("motor_L", "motor_mount_L"), ("motor_R", "motor_mount_R"),
-                               ("mast", "mast_foot"), ("mast", "arm_elbow"), ("arm", "arm_elbow"), ("arm", "camera_plate"))}
+                               ("mast", "mast_foot"), ("open_book", "lifter_finger"),
+                               ("open_book", "clamp_finger_L"), ("open_book", "clamp_finger_R"), ("mast", "arm_elbow"), ("arm", "arm_elbow"), ("arm", "camera_plate"))}
 
 
 def clashes(shapes, min_mm3=1.0):
@@ -89,7 +112,7 @@ if __name__ == "__main__":
           f"carriage bottom {p.ROD_Z + p.CARRIAGE_LOW:.1f} mm above the board, book top {BOOK_T:.0f}")
     bad = clashes(static)
     for g in (-G_MAX, G_MAX):
-        for px in (-PX_MAX, PX_MAX):
+        for px in (PX_MIN, PX_MAX):
             bad += [c + ((g, px),) for c in clashes({**static, **gantry(g, px)}) if c[0] not in static or c[1] not in static]
     for c in sorted(set(bad)):
         print("CLASH", *c)
