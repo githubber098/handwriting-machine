@@ -70,10 +70,14 @@ class Drafts:
         return None
 
 
-def pick_shape(style: Style, rng) -> str:
+Z_MAX_LETTERS = 6  # owner (2026-11-27): longer words get a single cut, not a z
+
+
+def pick_shape(style: Style, rng, word: str = "") -> str:
     """single, double or z. The owner's scribble tags were pointers and dashes; the owner wants a z cut there."""
     shapes = {("z" if k == "scribble" else k): v for k, v in style.strike_shapes.items()}
-    return _pick(shapes, rng) if shapes else "single"
+    shape = _pick(shapes, rng) if shapes else "single"
+    return "single" if shape == "z" and len(word) > Z_MAX_LETTERS else shape
 
 
 def _line(x0: float, x1: float, y0: float, y1: float, rng, n: int = 14) -> np.ndarray:

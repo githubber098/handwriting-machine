@@ -155,3 +155,11 @@ def test_cut_lines_bend_like_a_hand():
         assert len(p) >= 10
         bends.append(np.ptp(p[:, 1]))
     assert np.median(bends) >= 0.03 and max(bends) <= 0.15
+
+
+def test_z_cuts_only_on_short_words():
+    # Owner (2026-11-27): z cuts only on words of at most 6 letters; longer words get a single cut.
+    from hw.model.strike import Z_MAX_LETTERS, pick_shape
+    long_shapes = {pick_shape(style(0.0), np.random.default_rng(s), "aforementioned") for s in range(200)}
+    assert "z" not in long_shapes and "single" in long_shapes
+    assert "z" in {pick_shape(style(0.0), np.random.default_rng(s), "a" * Z_MAX_LETTERS) for s in range(200)}

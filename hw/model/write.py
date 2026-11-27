@@ -189,7 +189,8 @@ def make_word(net, norm: list[float], word: str, bias: float, seed: int | None, 
     return Word([s + shift for s in strokes], widths, hit)
 
 
-def write_line(net, norm: list[float], text: str, bias: float, seed: int | None, style: Style) -> list[Word]:
+def write_line(net, norm: list[float], text: str, bias: float, seed: int | None, style: Style,
+               store: dict | None = None) -> list[Word]:
     """Words in pitch units with the ruled line at y = 0. Each word is generated on its own: the model
     keeps its place in a single word, but it drops and adds letters in a long line.
 
@@ -198,7 +199,7 @@ def write_line(net, norm: list[float], text: str, bias: float, seed: int | None,
     rng = np.random.default_rng(seed)
     words, right = [], 0.0
     for i, w in enumerate(text.split()):
-        word = make_word(net, norm, w, bias, None if seed is None else seed * 1000 + i, style, rng)
+        word = make_word(net, norm, w, bias, None if seed is None else seed * 1000 + i, style, rng, store=store)
         gap = float(rng.choice(style.gap)) + (np.mean(words[-1].widths) + np.mean(word.widths)) / 2 if words else 0.0  # ink edges
         offset = float(rng.choice(style.baseline_offset))
         shift = np.array([right + gap, offset])

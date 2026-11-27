@@ -138,6 +138,14 @@ uv run python -m hw model calibrate
 
 It shows the notebook value, the model value before, and the model value after, for x-height and slant.
 
+3. Cut your common pairs and triplets ("th", "the", "er", …) from your samples (about 15 seconds):
+
+```bash
+uv run python -m hw model pieces
+```
+
+`write` and `page` then put your own recorded pieces into words, and model A writes the rest of each word and the joins. Only pieces with 3 or more clean copies are used, so the same shape does not repeat on every page. Check the cuts in `data/model/pieces.png`.
+
 ### Write
 
 ```bash
@@ -149,6 +157,7 @@ uv run python -m hw write "This is a test." --seed 0 --out test.png
 - Two corrections that you chose by eye: the pen is 0.385 mm (median), and gaps are 60% of the notebook gaps. They are `PEN` and `GAP_SCALE` in `hw/model/render.py`.
 - `--bias` sets how neat the writing is. The default is 1. Use `--bias 2` for fewer letter errors and less variety.
 - `--seed` gives the same result each time. Without it, each run is different.
+- `--no-pieces` makes model A write every letter, without your recorded pieces.
 
 ### Write a page
 
