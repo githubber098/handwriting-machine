@@ -50,7 +50,7 @@ This is a side project.
 - **Drive: NEMA 17 motors, GT2 6 mm belts, 20-tooth pulleys, 16x microstepping:** 0.0125 mm per step.
 - **Pen lift: an SG90 servo.** It lifts a pen sleeve that slides on two 3 mm rods. When the pen is down, its own weight presses it on the paper (plus a small added weight if needed), so the pressure is the same on every stroke.
 - **Controller: an Arduino Uno with a CNC shield, running GRBL with servo support.** The laptop sends the moves. The Uno Q can replace this later for the hackathon story.
-- **CAD as code** (build123d, in `hardware/`). Each part is a STEP file that Fusion 360 opens and edits. The Fusion 360 tools were not connected in this session.
+- **CAD as code** (build123d, in `hardware/`). Each part is a STEP file that Fusion 360 opens and edits. The whole machine is imported into the owner's Fusion 360 design "Writing machine".
 
 ## 6. Frame (from the notebook size)
 
