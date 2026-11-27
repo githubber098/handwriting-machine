@@ -15,6 +15,7 @@ from hw.sessions import load_sessions
 MAX_POINTS_PER_CHAR = 60
 GAP_MM = 7.5  # the owner's notebook line gap
 PEN_MM = 0.5  # the owner chose this: a 0.6 mm pen looked heavy
+SLANT_SD = 3.0  # degrees per word: the notebook slant spread is 4.8, model A's own is 3.7 (2026-11-27)
 NEXT_WORD_GAP = 0.3  # pitch units: wider than a gap between letters, about one space
 DOT = 0.02  # pitch units: the model's stray dots are 0-0.01, its short i-stems 0.03 or more
 MARK = 0.1  # pitch units: a stroke smaller than this is a mark (a dot, or the model's short i-stem)
@@ -133,11 +134,11 @@ def make_word(net, norm: list[float], word: str, bias: float, seed: int | None, 
               rng: np.random.Generator, size: float = 1.0) -> Word:
     """One word with its leftmost ink at x = 0 and its baseline at y = 0, in the calibrated size and slant.
 
-    Each stroke gets its own pen width from the notebook values.
+    Each word gets a random extra slant, and each stroke gets its own pen width from the notebook values.
     """
     from hw.model.calibrate import shear, word_baseline
     strokes, hit = write_word(net, norm, word, bias, seed)
-    strokes = shear([s * style.x_scale * size for s in strokes], style.shear_deg)
+    strokes = shear([s * style.x_scale * size for s in strokes], style.shear_deg + rng.normal(0, SLANT_SD))
     widths = [float(v) for v in rng.choice(style.thickness, len(strokes))]
     shift = np.array([-np.concatenate(strokes)[:, 0].min(), -word_baseline(strokes)])
     return Word([s + shift for s in strokes], widths, hit)

@@ -143,7 +143,7 @@ def test_make_word_starts_at_zero(monkeypatch):
     pts = np.concatenate(a.strokes)
     assert pts[:, 0].min() == pytest.approx(0, abs=1e-6)
     assert word_baseline(a.strokes) == pytest.approx(0, abs=0.015)
-    b = w.make_word(NET, NORM, "np", 1.0, 0, STYLE, rng, size=1.05)
+    b = w.make_word(NET, NORM, "np", 1.0, 0, STYLE, np.random.default_rng(0), size=1.05)  # the same slant as a
     width = lambda word: np.ptp(np.concatenate(word.strokes)[:, 0])
     assert width(b) == pytest.approx(1.05 * width(a), rel=1e-6)
 

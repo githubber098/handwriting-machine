@@ -141,3 +141,15 @@ def test_marks_before_the_first_letter_are_removed():
     i_stem, i_dot = np.array([[-0.2, 0], [-0.2, -0.05]], float), np.array([[-0.2, -0.12], [-0.18, -0.12]], float)
     assert len(drop_stray_dots([i_stem, i_dot, c_], "in")) == 3
     assert len(drop_stray_dots([mark, c_], "'cause")) == 2
+
+
+def test_each_word_gets_its_own_slant(monkeypatch):
+    # Notebook slant spread is 4.8 degrees, model A's own is 3.7 (2026-11-27): each word adds a random slant.
+    import hw.model.write as w
+    stem = [np.array([[0.0, 0.0], [0.0, -0.5]])]  # one upright stroke, 0.5 pitch tall
+    monkeypatch.setattr(w, "write_word", lambda *a, **k: (stem, False))
+    rng = np.random.default_rng(0)
+    tops = [w.make_word(NET, NORM, "l", 1.0, 0, STYLE, rng).strokes[0] for _ in range(200)]
+    leans = [float(s[1, 0] - s[0, 0]) for s in tops]  # positive leans right
+    deg = np.degrees(np.arctan(np.array(leans) / 0.5))
+    assert 2.0 <= np.std(deg) <= 4.0
