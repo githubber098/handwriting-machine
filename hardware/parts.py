@@ -265,12 +265,15 @@ def page_arm():
 
 
 def rub_bracket():
-    """Bolts to the front face of the pen carriage plate (two M3 holes, left end). An SG90 stands in the seat with
-    its shaft pointing forward; its horn swings the rub lever down to the page. Origin: on the plate face."""
+    """Bolts to the front face of the pen carriage plate (two M3 holes, left end). A beam runs forward, left of the
+    pen slider, to an SG90 seat in front of the pen. The seat stays inside the carriage width, so the pen reaches
+    the left page margin (x = -208) without the bracket hitting the front-left idler corner.
+    The SG90 shaft points forward; its horn swings the rub lever down to the page. Origin: on the plate face."""
     plate = Box(14, 4, 26) - bore_y(M3, 5, z=6) - bore_y(M3, 5, z=-6)
-    seat = Pos(-16, -14, 0) * Box(SG90[1] + 6, 24, SG90[0] + 6)
-    seat -= Pos(-16, -15.6, 0) * Box(SG90[1] + 0.4, 23, SG90[0] + 0.4)   # open at the front: the servo slides in
-    return plate + seat
+    beam = box(-7, 1, -21.5, 0, -13, 13)                                # passes 2 mm left of the pen slider
+    seat = Pos(10, -33.5, 0) * Box(SG90[1] + 6, 24, SG90[0] + 6)
+    seat -= Pos(10, -35.1, 0) * Box(SG90[1] + 0.4, 23, SG90[0] + 0.4)   # open at the front: the servo slides in
+    return plate + beam + seat
 
 
 def rub_lever():

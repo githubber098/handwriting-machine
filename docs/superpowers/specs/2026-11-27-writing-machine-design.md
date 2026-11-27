@@ -58,7 +58,7 @@ This is a side project.
 |---|---|
 | X rods | 2 x 500 mm, 8 mm |
 | Y rods | 2 x 400 mm, 8 mm, axes 520 mm apart |
-| Pen travel | 416 x 294 mm: the open book is 420 wide, so the outer 2 mm of each page edge is out of reach (inside the margins) |
+| Pen travel | 416 x 294 mm: the open book is 420 wide, so only the outer 2 mm of each page edge is out of reach |
 | Rod centres | 50 mm above the base board; the pen carriage bottom is 22 mm above it, so an open book up to 12 mm thick fits |
 | Belts | stacked CoreXY: belt A 20 mm and belt B 32 mm above the rod centres |
 | Base board | about 600 x 500 x 12 mm MDF or plywood (bought) |
@@ -81,11 +81,15 @@ The machine copies the owner's own way (video, 2026-11-27): bend the stack, rub 
 
 Builder's calls (check these):
 - All turner servos lie on their side and stay under 22 mm, so the pen carriage passes over them.
-- **Soft limit:** the pen stays at x >= -190 mm (left pages have a 20-30 mm margin on their outer side). At the far front-left the rub bracket would hit the front-left rod corner otherwise.
+- **Full reach:** the pen travels x = -208 to +208 mm, so it reaches the margin of the left page. The rub servo sits in front of the pen, inside the carriage width, so it does not hit the front idler corners.
 - **Control:** GRBL drives only one servo (the pen lift). The 5 turner servos and the rub servo need a second controller: a PCA9685 servo board (16 channels) on a second small board, or the Uno Q's microcontroller.
 - The turner is the riskiest part. Print and test it on the real notebook before the rest is final: lifter angle, pad rubber and pressure, rub distance, and the arm finger length are all guesses.
 
-## 8. Open
+## 8. Parts list
+
+The priced bill of materials (bought and printed parts) is the artifact "Writing machine: bill of materials" (2026-11-27): about ₹10,800 with the 3Deality print service, or about ₹8,900 with the owner's printer.
+
+## 9. Open
 
 - Page turner: test on the real notebook (section 7).
 - Belt paths: the idler positions follow a stacked CoreXY, but no belt is drawn or measured yet.
