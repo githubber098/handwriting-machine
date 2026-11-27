@@ -1,0 +1,102 @@
+"""Piece-joining (spec 6.1 B): the owner's recorded common pairs and triplets, cut from the iPad samples.
+
+Model A reads each sample with teacher forcing. Its attention gives each pen stroke a letter place, and a piece
+is all the strokes of its letters, in their recorded order (spec 1). Whole pair and triplet prompts are pieces
+as they are. Lengths are in pitch units.
+"""
+import json
+from collections import Counter
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from hw.model.data import Item, encode
+from hw.model.strokes import from_offsets, to_offsets
+
+LATE = 0.3            # a stroke that starts this far left of earlier strokes was drawn late (a t-bar, a touch-up)
+MIN_INSTANCES = 3     # fewer recorded shapes repeat on every page and look like a font (spec 2)
+WIDTH_RANGE = (0.8, 1.25)  # of the median width of a piece: wider or narrower cuts took a wrong stroke
+
+
+def _spans(off: np.ndarray) -> list[tuple[int, int]]:
+    ends = np.flatnonzero(off[:, 2] > 0.5) + 1
+    starts = np.concatenate([[0], ends[:-1]])
+    return [(int(a), int(b)) for a, b in zip(starts, ends) if b > a]
+
+
+def _raw_places(net, norm, it: Item) -> list[tuple[int, int, float]]:
+    o = it.offsets.copy()
+    o[:, :2] = (o[:, :2] - norm[:2]) / norm[2:]
+    text = torch.from_numpy(encode(it.text)[None])
+    with torch.no_grad():
+        phi = net(torch.from_numpy(o[None]), text, text != 0).phi[0].numpy()  # row t predicts point t + 1
+    pos = (phi * np.arange(phi.shape[1])).sum(1) / np.maximum(phi.sum(1), 1e-9)
+    pos = np.concatenate([[pos[0]], pos[:-1]])
+    return [(a, b, float(pos[a:b].mean())) for a, b in _spans(it.offsets)]
+
+
+def fix_late(it: Item, places: list[tuple[int, int, float]]) -> list[tuple[int, int, float]]:
+    """A late stroke takes the place of the earlier stroke it overlaps most in x: the attention had moved on."""
+    pts = np.cumsum(it.offsets[:, :2].astype(float), axis=0)
+    out, right = [], -np.inf
+    for a, b, place in places:
+        lo, hi = pts[a:b, 0].min(), pts[a:b, 0].max()
+        if out and lo < right - LATE:
+            overlap = [min(hi, pts[c:d, 0].max()) - max(lo, pts[c:d, 0].min()) for c, d, _ in out]
+            place = out[int(np.argmax(overlap))][2]
+        out.append((a, b, place))
+        right = max(right, hi)
+    return out
+
+
+def stroke_places(net, norm, it: Item) -> list[tuple[int, int, float]]:
+    """(first point, end point, letter place) of each stroke."""
+    return fix_late(it, _raw_places(net, norm, it))
+
+
+def cut(it: Item, places, start: int, end: int) -> np.ndarray | None:
+    """Offsets of the strokes of letters start to end - 1, in recorded order; None if there are none."""
+    pts = np.cumsum(it.offsets[:, :2].astype(float), axis=0)
+    strokes = [pts[a:b] for a, b, p in places if start - 0.5 <= p < end - 0.5]
+    return to_offsets(strokes) if strokes else None
+
+
+def _width(off: np.ndarray) -> float:
+    return float(np.ptp(np.cumsum(off[:, 0])))
+
+
+def build_store(net, norm, items: list[Item], keys: list[str], places=stroke_places) -> dict[str, list[np.ndarray]]:
+    found: dict[str, list[np.ndarray]] = {k: [] for k in keys}
+    for it in items:
+        if it.text in found:
+            found[it.text].append(it.offsets)
+            continue
+        hits = [(k, i) for k in keys for i in range(len(it.text)) if it.text.startswith(k, i)]
+        if not hits:
+            continue
+        ps = places(net, norm, it)
+        for k, i in hits:
+            off = cut(it, ps, i, i + len(k))
+            if off is not None:
+                found[k].append(off)
+    store = {}
+    for k, inst in found.items():
+        if len(inst) < MIN_INSTANCES:
+            continue
+        n = Counter(len(_spans(o)) for o in inst).most_common(1)[0][0]
+        med = np.median([_width(o) for o in inst])
+        keep = [o for o in inst if len(_spans(o)) == n and WIDTH_RANGE[0] * med <= _width(o) <= WIDTH_RANGE[1] * med]
+        if len(keep) >= MIN_INSTANCES:
+            store[k] = keep
+    return store
+
+
+def save_store(store: dict, path: Path, ckpt_mtime: float) -> None:
+    data = {"ckpt_mtime": ckpt_mtime, "pieces": {k: [o.tolist() for o in v] for k, v in store.items()}}
+    Path(path).write_text(json.dumps(data))
+
+
+def load_store(path: Path) -> tuple[dict[str, list[np.ndarray]], float]:
+    data = json.loads(Path(path).read_text())
+    return {k: [np.array(o, np.float32) for o in v] for k, v in data["pieces"].items()}, data["ckpt_mtime"]
