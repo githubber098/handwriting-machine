@@ -14,10 +14,8 @@ PAPER = 255
 LINE = (200, 200, 200)
 
 
-# The owner chose these by eye against a notebook line (2026-11-25). Photo blur widens the measured
-# strokes, and the measured gaps looked too wide.
+# The owner chose the pen by eye against a notebook line (2026-11-25): photo blur widens the measured strokes.
 PEN = 0.385 / 7.5  # pitch units: a 0.385 mm pen on the 7.5 mm line gap
-GAP_SCALE = 0.6
 TRIM = (5, 95)  # percentiles: outside them are wrong word boxes (gaps of -3 or 16 line gaps, a word a line off)
 
 
@@ -70,7 +68,8 @@ def load_style(stats: Path, calibration: Path) -> Style:
         raise StyleError("no Roman notebook stats with the ink color. Run: uv run python -m hw notebook stats")
     cal = json.loads(Path(calibration).read_text()) if Path(calibration).exists() else {}
     widths = _middle(r["thickness"])
-    return Style(widths * PEN / np.median(widths), _middle(r["gap"]) * GAP_SCALE, _middle(r["baseline_offset"]),
+    # Word gaps are the full notebook gaps (owner, 2026-11-27); they were 60% before the blind test.
+    return Style(widths * PEN / np.median(widths), _middle(r["gap"]), _middle(r["baseline_offset"]),
                  tuple(r["ink_bgr"]), float(r["ink_sd"]), cal.get("x_scale", 1.0), cal.get("shear_deg", 0.0),
                  _text_starts(r["left_margin"]), _middle(r["right_end"]),
                  _middle(r["drift_slope"]), float(r["strike_rate"]), dict(r["strike_shapes"]))
