@@ -19,7 +19,9 @@ GUIDE = 3.0           # pen-lift guide rods
 M3 = 3.4              # clearance hole for M3
 NEMA = (42.3, 31.0, 22.5)  # NEMA 17 face, hole spacing, boss diameter
 SG90 = (23.0, 12.5, 27.5)  # SG90 body length, width, tab hole spacing
-PEN_D = 10.4          # Pilot V7 barrel where the clamp grips: MEASURE the owner's pen
+PEN_D = 9.6           # Pilot V7 cartridge system: grip diameter, where the clamp holds it (JetPens)
+PEN_MAX = 12.0        # widest part of the barrel, which must pass the top arm (JetPens)
+GUIDE_X = 11.5        # guide rods left and right of the pen
 
 # Fits for a typical FDM printer: change after a test print
 PRESS = 0.15          # press fit: hole this much bigger than the part
@@ -60,10 +62,10 @@ def pen_carriage():
     plate_y = -W / 2 - 3
     body += Pos(0, plate_y, -6) * Box(L, 6, H + 12)
     for z in (H / 2 + 4, -H / 2 - 14):
-        arm = Pos(0, plate_y - 10, z) * Box(30, 20, 5)
-        for x in (-10, 10):
+        arm = Pos(0, plate_y - 10, z) * Box(34, 20, 5)
+        for x in (-GUIDE_X, GUIDE_X):
             arm -= bore_z(GUIDE + PRESS, 6, x=x, y=plate_y - 14, z=z)
-        arm -= bore_z(PEN_D + 3, 6, y=plate_y - 14, z=z)  # the pen passes through both arms
+        arm -= bore_z(PEN_MAX + 1, 6, y=plate_y - 14, z=z)  # the pen passes through both arms
         body += arm
     # SG90 seat on the top arm, horn over the slider
     seat = Pos(-24, plate_y - 10, H / 2 + 12) * Box(SG90[1] + 6, 14, 12)
@@ -74,8 +76,8 @@ def pen_carriage():
 
 def pen_slider():
     """Holds the pen. Slides on the two 3 mm guide rods; its own weight presses the pen on the paper."""
-    body = Box(30, 16, 14)
-    for x in (-10, 10):
+    body = Box(34, 16, 14)
+    for x in (-GUIDE_X, GUIDE_X):
         body -= bore_z(GUIDE + SLIDE, 15, x=x)
     body -= bore_z(PEN_D + PRESS, 15)
     body -= Pos(0, -6, 0) * Box(1.5, 8, 15)              # split, so the M3 screw clamps the pen
