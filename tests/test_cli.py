@@ -208,27 +208,3 @@ def test_many_short_lines_stop_first(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["hw", "page", str(text)])
     with pytest.raises(SystemExit, match="pages"):
         m.main()
-
-
-def test_no_pieces_flag_skips_the_store(monkeypatch, tmp_path):
-    import argparse
-    import pytest
-    import hw.__main__ as m
-    import hw.model.pieces as pieces
-    monkeypatch.setattr(m, "MODEL", tmp_path)
-    (tmp_path / "pieces.json").write_text("{}")
-    monkeypatch.setattr(pieces, "load_store", lambda *a: pytest.fail("the store was loaded"))
-    assert m._pieces(argparse.Namespace(no_pieces=True, ckpt=tmp_path / "x.ckpt")) is None
-
-
-def test_stale_pieces_warn(monkeypatch, tmp_path, capsys):
-    import argparse
-    import numpy as np
-    import hw.__main__ as m
-    from hw.model.pieces import save_store
-    monkeypatch.setattr(m, "MODEL", tmp_path)
-    ckpt = tmp_path / "finetune.best.ckpt"
-    ckpt.write_text("x")
-    save_store({"th": [np.zeros((2, 3), np.float32)] * 3}, tmp_path / "pieces.json", ckpt.stat().st_mtime - 100)
-    store = m._pieces(argparse.Namespace(no_pieces=False, ckpt=ckpt))
-    assert "th" in store and "hw model pieces" in capsys.readouterr().out

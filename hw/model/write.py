@@ -29,73 +29,34 @@ SHEET_WORDS = ("garden", "window", "yellow", "quickly", "brother", "market", "si
                "harbor", "island", "jacket", "kettle", "lemon", "mirror", "napkin", "orange", "pepper")
 
 
-class PieceError(RuntimeError):
-    """A forced piece did not fit: no pen lift before it, or the attention did not move past it."""
-
-
-FALLBACKS = [0]  # words written by model A alone after a PieceError
-
-
-def _sample(o, bias: float, g) -> list[float]:
-    pi = torch.softmax(o.pi_hat[0, 0].cpu() * (1 + bias), -1)
-    j = int(torch.multinomial(pi, 1, generator=g))
-    mx, my = o.mu_x[0, 0, j].item(), o.mu_y[0, 0, j].item()
-    sx, sy = np.exp(o.log_sx[0, 0, j].item() - bias), np.exp(o.log_sy[0, 0, j].item() - bias)
-    r = o.rho[0, 0, j].item()
-    z1, z2 = torch.randn(2, generator=g).tolist()
-    dx, dy = mx + sx * z1, my + sy * (r * z1 + np.sqrt(1 - r * r) * z2)
-    end = float(torch.rand(1, generator=g).item() < o.e[0, 0].item())
-    return [dx, dy, end]
-
-
 @torch.no_grad()
-def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None,
-             pieces=()) -> np.ndarray:
+def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None) -> np.ndarray:
     """(N, 3) offsets [dx, dy, end] in pitch units.
 
     Bias sampling as in Graves 2013, section 5.4: a higher bias gives a neater, less varied path.
     Generation stops when the attention window passes the last character, or at the step limit.
-
-    pieces: (start, end, offsets) from hw.model.pieces.choose. A piece goes in when the attention reaches its
-    first letter and the pen is lifted. Model A samples the move to it (the join), then the recorded rows go in
-    as output and input. PieceError if no lift comes. After a piece, the attention moves to the next letter.
     """
     ids = torch.from_numpy(encode(text))[None]  # a bad character stops here, before any work
     device = next(net.parameters()).device
     ids = ids.to(device)
-    mask = ids != 0
     g = torch.Generator().manual_seed(seed) if seed is not None else None
     net.eval()
-    queue = [(a, b, ((p[:, :2] - norm[:2]) / norm[2:]).tolist(), p[:, 2].tolist()) for a, b, p in pieces]
-    x, state, out_pts, wait = torch.zeros(1, 3, device=device), None, [], 0
-    limit = MAX_POINTS_PER_CHAR * len(text)
-    while len(out_pts) < limit:
-        o, state = net.step(x, state, ids, mask)
-        if queue and int(o.phi[0, 0, :-1].argmax()) >= queue[0][0]:
-            start, end, rows, ends = queue[0]
-            if start == 0 or not out_pts or out_pts[-1][2] == 1:
-                join = _sample(o, bias, g)
-                join[2] = ends[0]
-                for row in [join] + [[*r, e] for r, e in zip(rows[1:], ends[1:])]:
-                    out_pts.append(row)
-                    o, state = net.step(torch.tensor([row], dtype=torch.float32, device=device), state, ids, mask)
-                # Read the letter after the piece; else model A writes the piece's last letter again.
-                (h, c), kappa, *rest = state
-                state = ((h, c), kappa.clamp(min=end + 1.0), *rest)  # places are 1-based
-                queue.pop(0)
-                wait = 0
-            else:
-                wait += 1
-                if wait > 2 * MAX_POINTS_PER_CHAR:
-                    raise PieceError(f"no pen lift before the piece {text[start:end]!r}")
-        row = _sample(o, bias, g)
-        out_pts.append(row)
-        x = torch.tensor([row], dtype=torch.float32, device=device)
+    x, state, out_pts = torch.zeros(1, 3, device=device), None, []
+    for _ in range(MAX_POINTS_PER_CHAR * len(text)):
+        o, state = net.step(x, state, ids, ids != 0)
+        pi = torch.softmax(o.pi_hat[0, 0].cpu() * (1 + bias), -1)
+        j = int(torch.multinomial(pi, 1, generator=g))
+        mx, my = o.mu_x[0, 0, j].item(), o.mu_y[0, 0, j].item()
+        sx, sy = np.exp(o.log_sx[0, 0, j].item() - bias), np.exp(o.log_sy[0, 0, j].item() - bias)
+        r = o.rho[0, 0, j].item()
+        z1, z2 = torch.randn(2, generator=g).tolist()
+        dx, dy = mx + sx * z1, my + sy * (r * z1 + np.sqrt(1 - r * r) * z2)
+        end = float(torch.rand(1, generator=g).item() < o.e[0, 0].item())
+        out_pts.append([dx, dy, end])
+        x = torch.tensor([[dx, dy, end]], dtype=torch.float32, device=device)
         phi = o.phi[0, 0]
         if phi[-1] > phi[:-1].max():
             break
-    if queue:
-        raise PieceError(f"the attention never reached the piece {text[queue[0][0]:queue[0][1]]!r}")
     off = np.array(out_pts, np.float32)
     off[:, :2] = off[:, :2] * norm[2:] + norm[:2]
     off[-1, 2] = 1
@@ -156,42 +117,33 @@ def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
     return strokes
 
 
-def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int | None = None,
-               store: dict | None = None, rng=None) -> tuple[list[np.ndarray], bool]:
+def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int | None = None
+               ) -> tuple[list[np.ndarray], bool]:
     """(strokes in pitch units, True if generation stopped at the step limit).
 
     A space follows the word: without it, generation stops while the pen still draws the last letter
     (an open o, a g without a tail).
     """
     from hw.model.strokes import from_offsets
-    pieces = []
-    if store:
-        from hw.model.pieces import choose
-        pieces = choose(word, store, rng)
-    try:
-        off = generate(net, norm, word + " ", bias, seed, pieces)
-    except PieceError:  # model A writes the whole word, with the same seed
-        FALLBACKS[0] += 1
-        off = generate(net, norm, word + " ", bias, seed)
+    off = generate(net, norm, word + " ", bias, seed)
     return drop_stray_dots(drop_next_word(from_offsets(off)), word), len(off) >= MAX_POINTS_PER_CHAR * (len(word) + 1)
 
 
 def make_word(net, norm: list[float], word: str, bias: float, seed: int | None, style: Style,
-              rng: np.random.Generator, size: float = 1.0, store: dict | None = None) -> Word:
+              rng: np.random.Generator, size: float = 1.0) -> Word:
     """One word with its leftmost ink at x = 0 and its baseline at y = 0, in the calibrated size and slant.
 
     Each stroke gets its own pen width from the notebook values.
     """
     from hw.model.calibrate import shear, word_baseline
-    strokes, hit = write_word(net, norm, word, bias, seed, store, rng)
+    strokes, hit = write_word(net, norm, word, bias, seed)
     strokes = shear([s * style.x_scale * size for s in strokes], style.shear_deg)
     widths = [float(v) for v in rng.choice(style.thickness, len(strokes))]
     shift = np.array([-np.concatenate(strokes)[:, 0].min(), -word_baseline(strokes)])
     return Word([s + shift for s in strokes], widths, hit)
 
 
-def write_line(net, norm: list[float], text: str, bias: float, seed: int | None, style: Style,
-               store: dict | None = None) -> list[Word]:
+def write_line(net, norm: list[float], text: str, bias: float, seed: int | None, style: Style) -> list[Word]:
     """Words in pitch units with the ruled line at y = 0. Each word is generated on its own: the model
     keeps its place in a single word, but it drops and adds letters in a long line.
 
@@ -200,7 +152,7 @@ def write_line(net, norm: list[float], text: str, bias: float, seed: int | None,
     rng = np.random.default_rng(seed)
     words, right = [], 0.0
     for i, w in enumerate(text.split()):
-        word = make_word(net, norm, w, bias, None if seed is None else seed * 1000 + i, style, rng, store=store)
+        word = make_word(net, norm, w, bias, None if seed is None else seed * 1000 + i, style, rng)
         gap = float(rng.choice(style.gap)) + (np.mean(words[-1].widths) + np.mean(word.widths)) / 2 if words else 0.0  # ink edges
         offset = float(rng.choice(style.baseline_offset))
         shift = np.array([right + gap, offset])

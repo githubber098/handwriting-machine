@@ -312,61 +312,6 @@ def _writer(a):
 MAX_WORDS = 30
 
 
-def _pieces(a):
-    """The owner's recorded pieces (plan 6), or None with --no-pieces or before hw model pieces ran."""
-    from hw.model.pieces import load_store
-    f = MODEL / "pieces.json"
-    if a.no_pieces or not f.exists():
-        return None
-    store, mtime = load_store(f)
-    if a.ckpt.exists() and a.ckpt.stat().st_mtime != mtime:
-        print("Pieces are older than the model. Run: uv run python -m hw model pieces")
-    return store
-
-
-def _fallbacks():
-    from hw.model.write import FALLBACKS
-    if FALLBACKS[0]:
-        print(f"{FALLBACKS[0]} words were written without pieces: a piece did not fit.")
-
-
-def cmd_model_pieces(a):
-    import cv2
-    import numpy as np
-    from hw.model.data import owner_items
-    from hw.model.pieces import build_store, save_store
-    from hw.model.strokes import from_offsets
-    from hw.ngrams import count
-    net, meta = _writer(a)
-    counts = count((ROOT / "data/corpus/roman.txt").read_text(encoding="utf-8"), "roman")
-    keys = ["".join(g) for n, k in ((3, 200), (2, 300)) for g, _ in counts[n].most_common(k)]
-    store = build_store(net, meta["norm"], owner_items(a.sessions), keys)
-    save_store(store, MODEL / "pieces.json", a.ckpt.stat().st_mtime)
-    top = sorted(store, key=lambda k: -len(store[k]))
-    print(f"{len(store)} of {len(keys)} pairs and triplets have {3} or more clean recorded copies.")
-    print("Most copies: " + ", ".join(f"{k} {len(store[k])}" for k in top[:10]))
-    rows = []
-    for k in top[:20]:
-        tiles = [np.full((90, 60), 255, np.uint8)]
-        cv2.putText(tiles[0], k, (4, 55), cv2.FONT_HERSHEY_SIMPLEX, 0.9, 0, 2)
-        for off in store[k][:12]:
-            strokes = from_offsets(off)
-            lo = np.concatenate(strokes).min(0)
-            img = np.full((90, 130), 255, np.uint8)
-            for st in strokes:
-                q = np.round((st - lo) * 60 + 10).astype(np.int32)
-                if len(q) == 1:
-                    cv2.circle(img, tuple(int(v) for v in q[0]), 2, 0, -1)
-                else:
-                    cv2.polylines(img, [q], False, 0, 2)
-            tiles.append(img)
-        tiles += [np.full((90, 130), 255, np.uint8)] * (13 - len(tiles))
-        rows.append(np.hstack(tiles))
-    if rows:
-        cv2.imwrite(str(MODEL / "pieces.png"), np.vstack(rows))
-        print(f"Saved {MODEL / 'pieces.json'} and {MODEL / 'pieces.png'} (check the cuts by eye)")
-
-
 def _style():
     from hw.model.render import StyleError, load_style
     try:
@@ -390,12 +335,11 @@ def cmd_write(a):
     style = _style()
     net, meta = _writer(a)
     try:
-        words = write_line(net, meta["norm"], a.text, a.bias, a.seed, style, _pieces(a))
+        words = write_line(net, meta["norm"], a.text, a.bias, a.seed, style)
     except VocabError as e:
         sys.exit(f"Error: {e}")
     cv2.imwrite(str(a.out), render(words, style, a.seed))
     print(f"Saved {a.out}")
-    _fallbacks()
 
 
 def cmd_page(a):
@@ -425,14 +369,13 @@ def cmd_page(a):
     rng = np.random.default_rng(a.seed)
     plan = plan_edits(toks, style, Drafts.train(corpus.read_text(encoding="utf-8")) if strikes else None, rng, strikes)
     net, meta = _writer(a)
-    store = _pieces(a)
     size = NEAT_SIZE if a.neat else 1.0
     count = [0]
 
     def word(t: str):
         count[0] += 1
         seed = None if a.seed is None else a.seed * 1000 + count[0]
-        return write.make_word(net, meta["norm"], t, a.bias, seed, style, rng, size, store)
+        return write.make_word(net, meta["norm"], t, a.bias, seed, style, rng, size)
 
     items, i, struck = [], 0, 0
     try:
@@ -459,7 +402,6 @@ def cmd_page(a):
         cv2.imwrite(str(out), render_page(page, style, None if a.seed is None else a.seed * 100 + k))
         print(f"Saved {out}")
     print(f"{struck} struck-out words")
-    _fallbacks()
 
 
 def cmd_model_sheet(a):
@@ -469,12 +411,11 @@ def cmd_model_sheet(a):
     from hw.model.write import sheet_words, write_line
     style = _style()
     net, meta = _writer(a)
-    store = _pieces(a)
     tiles, limit = [], 0
     for word in sheet_words(a.sessions):
         row = []
         for seed in range(3):
-            words = write_line(net, meta["norm"], word, a.bias, seed, style, store)
+            words = write_line(net, meta["norm"], word, a.bias, seed, style)
             limit += words[0].hit_limit
             img = render(words, style, seed)
             k = min(340 / img.shape[1], 110 / img.shape[0])
@@ -486,7 +427,6 @@ def cmd_model_sheet(a):
         tiles.append(np.hstack(row))
     cv2.imwrite(str(a.out), np.vstack(tiles))
     print(f"Saved {a.out}. {limit} of {3 * len(tiles)} tries stopped at the step limit (0 is correct).")
-    _fallbacks()
 
 
 def cmd_model_calibrate(a):
@@ -559,8 +499,6 @@ def main():
     c.add_argument("--out", type=Path, default=MODEL / "sheet.png")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_sheet)
-    c = md.add_parser("pieces", help="cut your common pairs and triplets from your samples (after each fine-tune)")
-    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions"); c.set_defaults(f=cmd_model_pieces)
     c = md.add_parser("calibrate", help="match the model's letter size and slant to the notebook")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.add_argument("--stats", type=Path, default=ROOT / "data/notebook/stats.json")
@@ -575,10 +513,7 @@ def main():
     c.add_argument("--no-strikes", action="store_true", help="write no strike-outs"); c.set_defaults(f=cmd_page)
     for c in (md.choices["sheet"], md.choices["calibrate"], sub.choices["write"], sub.choices["page"]):
         c.add_argument("--bias", type=float, default=1.0, help="higher is neater and less varied")
-    for c in (md.choices["sheet"], md.choices["calibrate"], md.choices["pieces"], sub.choices["write"], sub.choices["page"]):
         c.add_argument("--ckpt", type=Path, default=MODEL / "finetune.best.ckpt")
-    for c in (md.choices["sheet"], sub.choices["write"], sub.choices["page"]):
-        c.add_argument("--no-pieces", action="store_true", help="model A writes every letter")
     c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")
     c.add_argument("--port", type=int, default=8001); c.set_defaults(f=cmd_label)
     c.add_argument("--data", type=Path, default=NOTEBOOK)
