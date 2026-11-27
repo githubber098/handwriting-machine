@@ -60,8 +60,10 @@ def pen_carriage():
             body -= slot
     # Pen lift: a front plate with two arms that hold the 3 mm guide rods
     plate_y = -W / 2 - 3
-    body += Pos(0, plate_y, -6) * Box(L, 6, H + 12)
-    for z in (H / 2 + 4, -H / 2 - 14):
+    arms = (H / 2 + 4, -H / 2 - 14)  # z of the top and bottom arm centres; each arm is 5 thick
+    top, bottom = arms[0] + 2.5, arms[1] - 2.5
+    body += Pos(0, plate_y, (top + bottom) / 2) * Box(L, 6, top - bottom)  # the plate reaches both arms
+    for z in arms:
         arm = Pos(0, plate_y - 10, z) * Box(34, 20, 5)
         for x in (-GUIDE_X, GUIDE_X):
             arm -= bore_z(GUIDE + PRESS, 6, x=x, y=plate_y - 14, z=z)
@@ -135,6 +137,7 @@ if __name__ == "__main__":
     for name, make in PARTS.items():
         part = make()
         assert part.is_valid, f"{name}: the solid is not valid"
+        assert len(part.solids()) == 1, f"{name}: {len(part.solids())} separate pieces, not one"
         export_step(part, OUT / f"{name}.step")
         export_stl(part, OUT / f"{name}.stl")
         bb = part.bounding_box()
