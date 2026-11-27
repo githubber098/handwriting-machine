@@ -104,7 +104,8 @@ def strike(word: Word, shape: str, rng) -> Word:
     lo, hi = pts[:, 0].min(), pts[:, 0].max()
     mid = float(np.clip(np.median(pts[:, 1]), -0.35, -0.03))
     pen = float(np.median(word.widths))
-    tilt = np.tan(np.radians(rng.uniform(-5, 5)))
+    # The owner's single cuts rise to the right (notebook median 2 degrees, 2026-11-27); y points down.
+    tilt = -np.tan(np.radians(rng.uniform(0, 8))) if shape == "single" else np.tan(np.radians(rng.uniform(-5, 5)))
     def ends():
         return lo - rng.uniform(0.0, 0.2), hi + rng.uniform(0.0, 0.2)
     if shape == "z":

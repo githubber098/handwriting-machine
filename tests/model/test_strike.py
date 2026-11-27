@@ -106,7 +106,7 @@ def test_strike_line_goes_through_the_middle_of_the_letters():
             word = _tall_word()
             mid = np.median(np.concatenate(word.strokes)[:, 1])
             new = strike(word, shape, np.random.default_rng(seed)).strokes[2:]
-            assert abs(np.mean([s[:, 1].mean() for s in new]) - mid) <= 0.05
+            assert abs(np.mean([s[:, 1].mean() for s in new]) - mid) <= 0.07  # offset 0.03 + bow; letters are 0.2 tall
             assert all(-0.2 <= s[:, 1].mean() <= 0.0 for s in new)
 
 
@@ -163,3 +163,12 @@ def test_z_cuts_only_on_short_words():
     long_shapes = {pick_shape(style(0.0), np.random.default_rng(s), "aforementioned") for s in range(200)}
     assert "z" not in long_shapes and "single" in long_shapes
     assert "z" in {pick_shape(style(0.0), np.random.default_rng(s), "a" * Z_MAX_LETTERS) for s in range(200)}
+
+
+def test_single_cuts_rise_to_the_right():
+    # Owner (2026-11-27): the owner's single cuts rise to the right (notebook median 2 degrees, up to 16).
+    word = _tall_word()
+    for seed in range(50):
+        [cut] = strike(word, "single", np.random.default_rng(seed)).strokes[2:]
+        rise = np.degrees(np.arctan2(cut[0, 1] - cut[-1, 1], cut[-1, 0] - cut[0, 0]))  # y points down
+        assert -1.5 <= rise <= 9.5
