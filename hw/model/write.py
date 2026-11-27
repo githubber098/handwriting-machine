@@ -58,7 +58,7 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
 
     pieces: (start, end, offsets) from hw.model.pieces.choose. A piece goes in when the attention reaches its
     first letter and the pen is lifted. Model A samples the move to it (the join), then the recorded rows go in
-    as output and input. PieceError if no lift comes, or the attention does not move past the piece.
+    as output and input. PieceError if no lift comes. After a piece, the attention moves to the next letter.
     """
     ids = torch.from_numpy(encode(text))[None]  # a bad character stops here, before any work
     device = next(net.parameters()).device
@@ -79,8 +79,9 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
                 for row in [join] + [[*r, e] for r, e in zip(rows[1:], ends[1:])]:
                     out_pts.append(row)
                     o, state = net.step(torch.tensor([row], dtype=torch.float32, device=device), state, ids, mask)
-                if int(o.phi[0, 0, :-1].argmax()) < end - 1:
-                    raise PieceError(f"attention stayed behind the piece {text[start:end]!r}")
+                # Read the letter after the piece; else model A writes the piece's last letter again.
+                (h, c), kappa, *rest = state
+                state = ((h, c), kappa.clamp(min=end + 1.0), *rest)  # places are 1-based
                 queue.pop(0)
                 wait = 0
             else:

@@ -187,13 +187,16 @@ def test_no_pen_lift_falls_back(monkeypatch):
     assert strokes and w.FALLBACKS[0] == before + 1
 
 
-def test_attention_behind_after_piece_falls_back(monkeypatch):
-    import hw.model.write as w
+def test_attention_reads_past_the_piece(monkeypatch):
+    # After a piece, model A reads the next letter, so it does not write the piece's last letter again.
+    seen = []
+    real = NET.step
 
-    def at_start(o):
-        phi = torch.zeros_like(o.phi)
-        phi[..., 0] = 1.0
-        return phi
-    _patched(monkeypatch, phi=at_start)
-    with pytest.raises(w.PieceError):
-        generate(NET, NORM, "abc ", 1.0, 0, pieces=[(0, 3, _piece())])
+    def step(x, state, *a, **k):
+        seen.append(None if state is None else state[1].clone())
+        return real(x, state, *a, **k)
+    monkeypatch.setattr(NET, "step", step)
+    piece = _piece()
+    generate(NET, NORM, "abc ", 1.0, 0, pieces=[(0, 2, piece)])
+    after = seen[1 + len(piece)]  # first step, the piece rows, then model A again
+    assert after is not None and float(after.min()) >= 3.0  # place 3 is "c"
