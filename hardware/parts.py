@@ -1,7 +1,10 @@
-"""Writing machine parts that do not depend on the notebook size (draft, 2026-11-27).
+"""Writing machine parts (draft, 2026-11-27).
 
-CoreXY on 8 mm rods with LM8UU bearings, GT2 6 mm belts, NEMA 17 motors, an SG90 pen lift.
-Units are mm. Z points up. The X rods run along X; the Y rods run along Y.
+CoreXY on 8 mm rods with LM8UU bearings, GT2 6 mm belts on two levels, NEMA 17 motors, an SG90 pen lift.
+Units are mm. Z points up. The X rods run along X (across the open book); the Y rods run along Y.
+
+Each part has its own origin on the rod it rides or holds, with z = 0 at the rod centre. Left-side parts
+point inward along +x; the right-side copies are mirrored in assembly.py.
 
 Run: uv run --no-project --python 3.12 --with build123d python hardware/parts.py
 It writes one STEP (for Fusion 360) and one STL (for the slicer) per part into hardware/out/.
@@ -17,47 +20,69 @@ ROD = 8.0             # smooth rod diameter
 LM8 = (15.0, 24.0)    # LM8UU outer diameter, length
 GUIDE = 3.0           # pen-lift guide rods
 M3 = 3.4              # clearance hole for M3
-NEMA = (42.3, 31.0, 22.5)  # NEMA 17 face, hole spacing, boss diameter
+NEMA = (42.3, 31.0, 22.5, 48.0)  # NEMA 17 face, hole spacing, boss diameter, body length
 SG90 = (23.0, 12.5, 27.5)  # SG90 body length, width, tab hole spacing
 PEN_D = 9.6           # Pilot V7 cartridge system: grip diameter, where the clamp holds it (JetPens)
 PEN_MAX = 12.0        # widest part of the barrel, which must pass the top arm (JetPens)
 GUIDE_X = 11.5        # guide rods left and right of the pen
+IDLER_H = 9.0         # one GT2 idler with its two washers, along its bolt
 
 # Fits for a typical FDM printer: change after a test print
 PRESS = 0.15          # press fit: hole this much bigger than the part
 SLIDE = 0.35          # sliding fit
 
-# Layout
+# Layout (the notebook is 210 x 279.4 mm per page, so the open book is 420 x 279.4 mm)
+ROD_Z = 50.0          # rod centres above the base board: the carriage clears a 12 mm open book
 X_GAP = 40.0          # distance between the two X rods (along Y)
 WALL = 4.0
-BELT_Z = (6.0, 16.0)  # CoreXY: belt A and belt B run at two heights above the rod centres
+H = LM8[0] + 2 * WALL  # height of every bearing block; its top is at z = H / 2
+BELTS = (20.0, 32.0)  # belt A and belt B centre heights above the rod centres (stacked CoreXY)
+BELT_Y = 6.0          # each belt meets the pen carriage this far from its centre line (A at +y, B at -y)
+PULLEY_R = 6.4        # GT2 20-tooth pulley and idler pitch radius
+IDLER_X = 12.0        # idlers and motor pulleys sit this far inward from the Y rod axis
+YC_IN = 26.0          # inner face of a Y carriage, from the Y rod axis
+X_ROD_IN = 16.0       # how far an X rod goes into a Y carriage
+
 
 def bore_x(d, length, x=0, y=0, z=0):
     return Pos(x, y, z) * Rot(0, 90, 0) * Cylinder(d / 2, length)
 
+
 def bore_y(d, length, x=0, y=0, z=0):
     return Pos(x, y, z) * Rot(90, 0, 0) * Cylinder(d / 2, length)
+
 
 def bore_z(d, length, x=0, y=0, z=0):
     return Pos(x, y, z) * Cylinder(d / 2, length)
 
 
+def box(x0, x1, y0, y1, z0, z1):
+    """A box from its corner coordinates."""
+    return Pos((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2) * Box(x1 - x0, y1 - y0, z1 - z0)
+
+
+def idler_post(x, y, belt_z, base_z):
+    """A post whose top carries one idler centred on belt_z, with a hole for its M3 bolt."""
+    top = belt_z - IDLER_H / 2
+    return box(x - 4.5, x + 4.5, y - 4.5, y + 4.5, base_z, top) - bore_z(M3, top - base_z + 1, x, y, (top + base_z) / 2)
+
+
 def pen_carriage():
-    """Rides the two X rods on four LM8UU bearings (two per rod). Belt clamps on top, pen lift in front."""
+    """Rides the two X rods on four LM8UU bearings (two per rod). Belt clamps on top, pen lift in front.
+
+    Origin: midway between the X rods. The pen is at x = 0, y = PEN_Y.
+    """
     L = 2 * LM8[1] + 2          # two bearings end to end
     W = X_GAP + LM8[0] + 2 * WALL
-    H = LM8[0] + 2 * WALL
     body = Box(L, W, H)
     for y in (-X_GAP / 2, X_GAP / 2):
         body -= bore_x(LM8[0] + PRESS, L + 1, y=y)
         body -= bore_x(ROD + 2, L + 1, y=y)  # the rod passes the bearing ends freely
-    # Belt clamps: a slot for each belt end, on both X ends of the top, at the two belt heights
-    for i, (y, z) in enumerate(((6.0, BELT_Z[0]), (-6.0, BELT_Z[1]))):
+    # Belt clamps: a post at each X end per belt; the belt end folds down into the open slot
+    for y, belt in ((BELT_Y, BELTS[0]), (-BELT_Y, BELTS[1])):
         for x in (-L / 2 + 5, L / 2 - 5):
-            post = Pos(x, y, H / 2 + z / 2 + 2) * Box(8, 10, z + 4)
-            slot = Pos(x, y, H / 2 + z / 2 + 3) * Box(9, 1.6, z + 4)  # the belt end folds into this slot
-            body += post
-            body -= slot
+            body += box(x - 4, x + 4, y - 5, y + 5, H / 2, belt + 5)
+            body -= box(x - 5, x + 5, y - 1.1, y + 1.1, belt - 4, belt + 6)
     # Pen lift: a front plate with two arms that hold the 3 mm guide rods
     plate_y = -W / 2 - 3
     arms = (H / 2 + 4, -H / 2 - 14)  # z of the top and bottom arm centres; each arm is 5 thick
@@ -66,14 +91,18 @@ def pen_carriage():
     for z in arms:
         arm = Pos(0, plate_y - 10, z) * Box(34, 20, 5)
         for x in (-GUIDE_X, GUIDE_X):
-            arm -= bore_z(GUIDE + PRESS, 6, x=x, y=plate_y - 14, z=z)
-        arm -= bore_z(PEN_MAX + 1, 6, y=plate_y - 14, z=z)  # the pen passes through both arms
+            arm -= bore_z(GUIDE + PRESS, 6, x=x, y=PEN_Y, z=z)
+        arm -= bore_z(PEN_MAX + 1, 6, y=PEN_Y, z=z)  # the pen passes through both arms
         body += arm
     # SG90 seat on the top arm, horn over the slider
     seat = Pos(-24, plate_y - 10, H / 2 + 12) * Box(SG90[1] + 6, 14, 12)
     seat -= Pos(-24, plate_y - 10, H / 2 + 12) * Box(SG90[1] + 0.4, 15, 8)
     body += seat
     return body
+
+
+PEN_Y = -(X_GAP + LM8[0] + 2 * WALL) / 2 - 3 - 14   # pen axis from the carriage centre line
+CARRIAGE_LOW = -H / 2 - 14 - 2.5                     # lowest point of the pen carriage, from the rod centre
 
 
 def pen_slider():
@@ -90,47 +119,96 @@ def pen_slider():
 
 
 def y_carriage():
-    """One per side (print one mirrored). Rides a Y rod on two LM8UU, clamps the X rod ends, carries two idlers."""
+    """Left side; the right one is mirrored. Rides a Y rod on two LM8UU, holds the X rod ends, carries two idlers.
+
+    Origin: on the Y rod axis, midway between the X rods.
+    """
     L = X_GAP + LM8[0] + 2 * WALL       # along Y
-    body = Box(30, L, LM8[0] + 2 * WALL)
-    body -= bore_y(LM8[0] + PRESS, L + 1, x=-4)
-    body -= bore_y(ROD + 2, L + 1, x=-4)
-    for y in (-X_GAP / 2, X_GAP / 2):  # X rod ends: blind press-fit bores from the inner side
-        body -= bore_x(ROD + PRESS, 14, x=12, y=y)
-    for y, z in ((10.0, BELT_Z[0]), (-10.0, BELT_Z[1])):  # idler posts at the belt heights
-        post = Pos(8, y, (LM8[0] + 2 * WALL) / 2 + z / 2 + 1) * Box(10, 10, z + 2)
-        post -= bore_z(M3, z + 3, x=8, y=y, z=(LM8[0] + 2 * WALL) / 2 + z / 2 + 1)
-        body += post
+    body = box(-11.5, YC_IN, -L / 2, L / 2, -H / 2, H / 2)
+    body -= bore_y(LM8[0] + PRESS, L + 1)
+    body -= bore_y(ROD + 2, L + 1)
+    for y in (-X_GAP / 2, X_GAP / 2):  # X rod ends: blind press-fit bores from the inner face
+        body -= bore_x(ROD + PRESS, X_ROD_IN + 1, x=YC_IN - X_ROD_IN / 2 + 0.5, y=y)
+    # Idlers turn each belt from along Y to along X; the belt leaves on the idler's inner side at y = +-BELT_Y
+    body += idler_post(IDLER_X, BELT_Y + PULLEY_R, BELTS[0], H / 2)
+    body += idler_post(IDLER_X, -BELT_Y - PULLEY_R, BELTS[1], H / 2)
     return body
 
 
+MOTOR_Y = 25.0        # motor axis behind the back end of the Y rod
+
+
 def motor_mount():
-    """Back corners (print one mirrored). Holds a NEMA 17 face down and clamps the Y rod end."""
-    face, spacing, boss = NEMA
-    plate = Box(face + 2 * WALL, face + 2 * WALL, 5)
-    plate -= bore_z(boss + 1, 6)
+    """Back left; the right one is mirrored. Clamps the back end of the Y rod and holds a NEMA 17 under a plate,
+    shaft up, with the pulley at belt A height. The idler for the other belt sits on the rod clamp.
+
+    Origin: the back end of the Y rod (the rod runs toward -y).
+    """
+    face, spacing, boss, length = NEMA
+    plate_top = BELTS[0] - 8          # the pulley hub sits on the plate, its teeth at belt A height
+    mx, my = IDLER_X, MOTOR_Y
+    x0, x1, y0, y1 = mx - face / 2 - WALL, mx + face / 2 + WALL, my - face / 2 - WALL, my + face / 2 + WALL
+    plate = box(x0, x1, y0, y1, plate_top - 5, plate_top)
+    plate -= bore_z(boss + 1, 7, mx, my, plate_top - 2.5)
     for sx in (-1, 1):
         for sy in (-1, 1):
-            plate -= bore_z(M3, 6, x=sx * spacing / 2, y=sy * spacing / 2)
-    clamp = Pos(face / 2 + WALL + 8, 0, -9) * Box(16, 24, 22)
-    clamp -= bore_y(ROD + PRESS, 20, x=face / 2 + WALL + 8, y=2, z=-9)
-    foot = Pos(0, 0, -18) * Box(face + 2 * WALL, face + 2 * WALL, 4)
-    return plate + clamp + foot + Pos(-(face / 2 + WALL - 2), 0, -9) * Box(4, face + 2 * WALL, 22)
+            plate -= bore_z(M3, 7, mx + sx * spacing / 2, my + sy * spacing / 2, plate_top - 2.5)
+    floor = -ROD_Z
+    walls = box(x0, x0 + WALL, y0, y1, floor, plate_top - 5) + box(x0, x1, y1 - WALL, y1, floor, plate_top - 5)
+    clamp = box(-12, 20, -20, y0, floor, 8) - bore_y(ROD + PRESS, 19, y=-10.5)
+    other = idler_post(IDLER_X, -10, BELTS[1], 8)  # belt B turns here
+    feet = box(x0 - 12, x0, y0, y1, floor, floor + 4)
+    for y in (y0 + 8, y1 - 8):
+        feet -= bore_z(4.5, 5, x0 - 6, y, floor + 2)  # wood screws into the base board
+    return plate + walls + clamp + other + feet
 
 
 def idler_corner():
-    """Front corners (print one mirrored). Clamps the Y rod end and carries two idlers at the belt heights."""
-    body = Box(30, 24, 22)
-    body -= bore_y(ROD + PRESS, 20, x=-6, y=2)
-    for x, z in ((6.0, BELT_Z[0]), (10.0, BELT_Z[1])):
-        post = Pos(x, 0, 11 + z / 2 + 1) * Box(10, 10, z + 2)
-        post -= bore_z(M3, z + 3, x=x, z=11 + z / 2 + 1)
-        body += post
+    """Front left; the right one is mirrored. Clamps the front end of the Y rod and carries one bolt with
+    two idlers stacked on it, one per belt height (a spacer sits between them).
+
+    Origin: the front end of the Y rod (the rod runs toward +y).
+    """
+    floor = -ROD_Z
+    top = BELTS[0] - IDLER_H / 2
+    body = box(-12, 20, -2, 20, floor, 8) - bore_y(ROD + PRESS, 19, y=10.5)
+    body += idler_post(IDLER_X, 5, BELTS[0], 8)
+    body -= bore_z(M3, top - floor + 1, IDLER_X, 5, (top + floor) / 2)
+    feet = box(-24, -12, -2, 20, floor, floor + 4) - bore_z(4.5, 5, -18, 9, floor + 2)
+    return body + feet
+
+
+def mast_foot():
+    """Holds a 20 x 20 mm aluminium extrusion upright for the webcam (bought, about 450 mm long)."""
+    base = Box(60, 60, 5) + Pos(0, 0, 17.5) * Box(30, 30, 30)
+    base -= Pos(0, 0, 20) * Box(20.4, 20.4, 30)
+    for x in (-22, 22):
+        for y in (-22, 22):
+            base -= bore_z(4.5, 6, x, y)
+    base -= bore_x(M3, 32, z=25)  # pinch screw
+    return base
+
+
+def arm_elbow():
+    """Joins the top of the mast to a second 20 x 20 extrusion that reaches over the book (both bought)."""
+    body = Box(30, 30, 30) + Pos(0, -25, 0) * Box(30, 20, 30)
+    body -= Pos(0, 0, -5) * Box(20.4, 20.4, 21)                 # mast goes in from below
+    body -= Pos(0, -25, 0) * Box(20.4, 21, 20.4)                # arm goes in from the front
+    body -= bore_x(M3, 32, z=-8) + bore_z(M3, 32, y=-25)       # pinch screws
+    return body
+
+
+def camera_plate():
+    """Slides on the front end of the arm. The webcam screws to it (1/4 inch tripod screw) or clips on."""
+    body = Box(30, 30, 30) - Box(20.4, 31, 20.4) - bore_z(M3, 32, x=0)
+    body += Pos(0, 0, -20) * Box(50, 30, 10)
+    body -= bore_z(6.5, 11, z=-20)
     return body
 
 
 PARTS = {"pen_carriage": pen_carriage, "pen_slider": pen_slider, "y_carriage": y_carriage,
-         "motor_mount": motor_mount, "idler_corner": idler_corner}
+         "motor_mount": motor_mount, "idler_corner": idler_corner, "mast_foot": mast_foot,
+         "arm_elbow": arm_elbow, "camera_plate": camera_plate}
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
