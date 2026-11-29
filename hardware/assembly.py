@@ -32,7 +32,9 @@ def left_right(shape, x, y, z):
 
 def frame():
     rz = p.ROD_Z
-    out = {"base_board": Pos(0, -6, -6) * __import__("build123d").Box(600, 540, 12),
+    # The base board reaches 40 mm further forward than the frame needs: the electronics sit on that strip,
+    # in front of the page arm and out of the carriage's path.
+    out = {"base_board": Pos(0, -26, -6) * __import__("build123d").Box(600, 580, 12),
            "open_book": Pos(0, BOOK_Y, BOOK_T / 2) * __import__("build123d").Box(2 * PAGE[0], PAGE[1], BOOK_T)}
     out["motor_mount_L"], out["motor_mount_R"] = left_right(p.motor_mount(), XR, Y_ROD / 2, rz)
     out["idler_corner_L"], out["idler_corner_R"] = left_right(p.idler_corner(), XR, -Y_ROD / 2, rz)
@@ -65,18 +67,29 @@ def frame():
     za = p.shaft_z(p.MG996R)
     out["page_arm_cradle"] = Pos(0, -205, 0) * p.servo_cradle(p.MG996R)
     out["page_arm"] = finger(p.page_arm(), (0, -203 + 2, za), (0, 1, 0), (-1, 0, 0))   # rests on the left
+    # Electronics (bought boards as plain boxes, on 6 mm printed standoffs): heights include parts on top
+    B2 = __import__("build123d").Box
+    fy = -316 + 4                                   # 4 mm in from the front edge of the base board
+    out["uno_r3_cnc_shield"] = Pos(-155, fy + 26.7, 16.5) * B2(68.6, 53.4, 33)   # drivers and heat sinks on top
+    out["uno_q"] = Pos(-77, fy + 26.7, 10.5) * B2(68.6, 53.4, 21)
+    out["xl4015_buck"] = Pos(77, fy + 11.5, 10.5) * B2(54, 23, 21)
+    out["breadboard"] = Pos(140, fy + 17.5, 4.5) * B2(45, 35, 9)
     rod_y = Rot(90, 0, 0) * Cylinder(p.ROD / 2, Y_ROD)
     out["y_rod_L"], out["y_rod_R"] = Pos(-XR, 0, rz) * rod_y, Pos(XR, 0, rz) * rod_y
     return out
 
 
-def gantry(g, px):
+SLIDER_Z = (-16.0, 6.0)   # pen slider centre from the rod centre: lowest (pen down on a thin book) and highest
+
+
+def gantry(g, px, slider=0):
     rz = p.ROD_Z
     out = {}
     out["y_carriage_L"], out["y_carriage_R"] = left_right(p.y_carriage(), XR, g, rz)
     out["pen_carriage"] = Pos(px, g, rz) * p.pen_carriage()
     plate_face = -(p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2 - 6        # front face of the carriage plate
     out["rub_bracket"] = Pos(px - 20, g + plate_face - 2, rz - 8) * p.rub_bracket()
+    out["pen_slider"] = Pos(px, g + p.PEN_Y, rz + SLIDER_Z[slider]) * p.pen_slider()
     rod_x = Rot(0, 90, 0) * Cylinder(p.ROD / 2, 2 * 250.0)
     out["x_rod_F"], out["x_rod_B"] = Pos(0, g - p.X_GAP / 2, rz) * rod_x, Pos(0, g + p.X_GAP / 2, rz) * rod_x
     return out
@@ -113,7 +126,8 @@ if __name__ == "__main__":
     bad = clashes(static)
     for g in (-G_MAX, G_MAX):
         for px in (PX_MIN, PX_MAX):
-            bad += [c + ((g, px),) for c in clashes({**static, **gantry(g, px)}) if c[0] not in static or c[1] not in static]
+            for sl in (0, 1):
+                bad += [c + ((g, px),) for c in clashes({**static, **gantry(g, px, sl)}) if c[0] not in static or c[1] not in static]
     for c in sorted(set(bad)):
         print("CLASH", *c)
     print(f"{len(set(bad))} clashes")

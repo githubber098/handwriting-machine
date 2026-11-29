@@ -1,6 +1,6 @@
 # Writing machine: design (draft)
 
-Status: draft, 2026-11-27. The frame is sized for the owner's notebook. The page turner is a first draft to test on the real notebook.
+Status: CAD complete, 2026-11-29. Test prints of the fits and a page-turner trial on the real notebook are still to do.
 
 ## 1. Intent
 
@@ -61,7 +61,7 @@ This is a side project.
 | Pen travel | 416 x 294 mm: the open book is 420 wide, so only the outer 2 mm of each page edge is out of reach |
 | Rod centres | 50 mm above the base board; the pen carriage bottom is 22 mm above it, so an open book up to 12 mm thick fits |
 | Belts | stacked CoreXY: belt A 20 mm and belt B 32 mm above the rod centres |
-| Base board | about 600 x 500 x 12 mm MDF or plywood (bought) |
+| Base board | 600 x 580 x 12 mm MDF; the front 40 mm strip carries the electronics, out of the carriage's path |
 | Webcam | on a 20 x 20 mm aluminium mast (430 mm) and arm (about 265 mm), about 400 mm above the book |
 
 `hardware/assembly.py` places every part and reports overlaps with the pen at the four corners of its travel (0 clashes, 2026-11-27). The check found a deliberate 10 mm overtravel, so it works.
@@ -82,16 +82,23 @@ The machine copies the owner's own way (video, 2026-11-27): bend the stack, rub 
 Builder's calls (check these):
 - All turner servos lie on their side and stay under 22 mm, so the pen carriage passes over them.
 - **Full reach:** the pen travels x = -208 to +208 mm, so it reaches the margin of the left page. The rub servo sits in front of the pen, inside the carriage width, so it does not hit the front idler corners.
-- **Control:** GRBL drives only one servo (the pen lift). The 5 turner servos and the rub servo need a second controller: a PCA9685 servo board (16 channels) on a second small board, or the Uno Q's microcontroller.
+- **Control:** the Uno R3 runs GRBL for the 2 motors. The Uno Q (owner's, 4 GB) runs model A, the webcam check and the page turn on its Linux side, drives all 6 servos from its STM32 side, and sends G-code to the R3 over USB. The laptop is for training and beta tests only.
 - The turner is the riskiest part. Print and test it on the real notebook before the rest is final: lifter angle, pad rubber and pressure, rub distance, and the arm finger length are all guesses.
 
 ## 8. Parts list
 
-The priced bill of materials (bought and printed parts) is the artifact "Writing machine: bill of materials" (2026-11-27): about ₹10,800 with the 3Deality print service, or about ₹8,900 with the owner's printer.
+The priced bill of materials is the artifact "Writing machine: bill of materials". Each store order is above that store's free-delivery threshold, so delivery is free except for the 3Deality print order (charged by weight and pincode at checkout).
 
-## 9. Open
+## 9. Build notes (CAD complete, 2026-11-29)
 
+- **Belts:** each belt runs carriage, Y-carriage idler, front corner, front corner, motor, Y-carriage idler, carriage: about 1.9 m in one piece. Buy one continuous 5 m belt; joined pieces do not work. Pull each belt tight with pliers, then fold its end into the clamp slot on the carriage.
+- **Screws:** idler posts, pinch screws and the rub bracket holes are 2.8 mm, so an M3 screw cuts its own thread in the PLA. Single idlers: M3 x 25. Stacked idlers on the front corners: M3 x 40 with a printed 3 mm spacer between them. Motors, rub bracket, pinch screws: M3 x 10. Pen clamp: M3 x 25 and nut across the front ears. Base board: M4 x 20 bolts and nuts through 18 holes.
+- **Electronics:** the Uno R3 with the CNC shield, the Uno Q and the XL4015 stand on printed 6 mm standoffs (M3 x 25 up through the base board), on the front strip. Mark each board's holes on the MDF and drill them.
+- **Pen guides:** 6 mm rods, 50 mm long, cut from one 300 mm rod.
+- The clash check covers the pen slider at its lowest and highest positions and the electronics on the front strip: 0 clashes.
+
+## 10. Open
+
+- Fits (`PRESS`, `SLIDE`, `M3_TAP`) need a test print.
 - Page turner: test on the real notebook (section 7).
-- Belt paths: the idler positions follow a stacked CoreXY, but no belt is drawn or measured yet.
-- Fits (`PRESS`, `SLIDE`) need a test print on the owner's printer.
 - The 500 mm X rods sag about 0.1 mm in the middle under their own weight. This changes the pen pressure a little, not the pen position. Upgrade to 10 mm rods or MGN12 rails if the line thickness varies across the page.

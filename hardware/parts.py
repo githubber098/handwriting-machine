@@ -20,6 +20,7 @@ ROD = 8.0             # smooth rod diameter
 LM8 = (15.0, 24.0)    # LM8UU outer diameter, length
 GUIDE = 6.0           # pen-lift guide rods (6 mm: no 3 mm rod sold at the Indian stores checked)
 M3 = 3.4              # clearance hole for M3
+M3_TAP = 2.8          # an M3 screw cuts its own thread in a PLA hole this size
 NEMA = (42.3, 31.0, 22.5, 48.0)  # NEMA 17 face, hole spacing, boss diameter, body length
 SG90 = (23.0, 12.5, 27.5)  # SG90 body length, width, tab hole spacing
 PEN_D = 9.6           # Pilot V7 cartridge system: grip diameter, where the clamp holds it (JetPens)
@@ -64,7 +65,7 @@ def box(x0, x1, y0, y1, z0, z1):
 def idler_post(x, y, belt_z, base_z):
     """A post whose top carries one idler centred on belt_z, with a hole for its M3 bolt."""
     top = belt_z - IDLER_H / 2
-    return box(x - 4.5, x + 4.5, y - 4.5, y + 4.5, base_z, top) - bore_z(M3, top - base_z + 1, x, y, (top + base_z) / 2)
+    return box(x - 4.5, x + 4.5, y - 4.5, y + 4.5, base_z, top) - bore_z(M3_TAP, 16, x, y, top - 8 + 0.5)
 
 
 def pen_carriage():
@@ -88,8 +89,8 @@ def pen_carriage():
     arms = (H / 2 + 4, -H / 2 - 14)  # z of the top and bottom arm centres; each arm is 5 thick
     top, bottom = arms[0] + 2.5, arms[1] - 2.5
     body += Pos(0, plate_y, (top + bottom) / 2) * Box(L, 6, top - bottom)  # the plate reaches both arms
-    for z in (-2, -14):  # two M3 holes for the rub pad bracket (page turner)
-        body -= bore_y(M3, 7, x=-L / 2 + 5, y=plate_y, z=z)
+    for z in (-2, -14):  # two tapped holes for the rub pad bracket (M3 x 10 through the bracket into the plate)
+        body -= bore_y(M3_TAP, 7, x=-L / 2 + 5, y=plate_y, z=z)
     for z in arms:
         arm = Pos(0, plate_y - 10, z) * Box(34, 20, 5)
         for x in (-GUIDE_X, GUIDE_X):
@@ -108,15 +109,16 @@ CARRIAGE_LOW = -H / 2 - 14 - 2.5                     # lowest point of the pen c
 
 
 def pen_slider():
-    """Holds the pen. Slides on the two 3 mm guide rods; its own weight presses the pen on the paper."""
-    body = Box(34, 16, 14)
+    """Holds the pen. Slides on the two guide rods; its own weight presses the pen on the paper.
+    An M3 x 25 bolt and nut across the two front ears squeeze the split and clamp the pen."""
+    body = Box(34, 16, 14) + Pos(0, -10.5, 0) * Box(12, 5, 14)   # clamp ears in front
     for x in (-GUIDE_X, GUIDE_X):
         body -= bore_z(GUIDE + SLIDE, 15, x=x)
     body -= bore_z(PEN_D + PRESS, 15)
-    body -= Pos(0, -6, 0) * Box(1.5, 8, 15)              # split, so the M3 screw clamps the pen
-    body -= bore_x(M3, 12, y=-6, z=0)                    # clamp screw across the split
-    body += Pos(0, 10, 5) * Box(12, 6, 4)                # tab the servo horn lifts
-    body += Pos(0, 9, -3) * Box(10, 4, 6)                # pocket wall for an added weight (coins, nuts)
+    body -= Pos(0, -8.5, 0) * Box(1.5, 9.5, 15)          # split from the pen hole through the ears
+    body -= bore_x(M3, 13, y=-10.5, z=0)                 # clamp bolt across the ears
+    body += Pos(0, 9.25, 5) * Box(12, 2.5, 4)            # tab the servo horn lifts (0.5 mm clear of the carriage plate)
+    body += Pos(0, 9.25, -3) * Box(10, 2.5, 6)           # pocket wall for an added weight (coins, nuts)
     return body
 
 
@@ -175,7 +177,7 @@ def idler_corner():
     top = BELTS[0] - IDLER_H / 2
     body = box(-12, 20, -2, 20, floor, 8) - bore_y(ROD + PRESS, 19, y=10.5)
     body += idler_post(IDLER_X, 5, BELTS[0], 8)
-    body -= bore_z(M3, top - floor + 1, IDLER_X, 5, (top + floor) / 2)
+    body -= bore_z(M3_TAP, 16, IDLER_X, 5, top - 8 + 0.5)      # M3 x 40 bolt: idler, spacer, idler, 16 mm thread
     feet = box(-24, -12, -2, 20, floor, floor + 4) - bore_z(4.5, 5, -18, 9, floor + 2)
     return body + feet
 
@@ -187,7 +189,7 @@ def mast_foot():
     for x in (-22, 22):
         for y in (-22, 22):
             base -= bore_z(4.5, 6, x, y)
-    base -= bore_x(M3, 32, z=25)  # pinch screw
+    base -= bore_x(M3_TAP, 32, z=25)  # pinch screw (M3 x 10)
     return base
 
 
@@ -196,13 +198,13 @@ def arm_elbow():
     body = Box(30, 30, 30) + Pos(0, -25, 0) * Box(30, 20, 30)
     body -= Pos(0, 0, -5) * Box(20.4, 20.4, 21)                 # mast goes in from below
     body -= Pos(0, -25, 0) * Box(20.4, 21, 20.4)                # arm goes in from the front
-    body -= bore_x(M3, 32, z=-8) + bore_z(M3, 32, y=-25)       # pinch screws
+    body -= bore_x(M3_TAP, 32, z=-8) + bore_z(M3_TAP, 32, y=-25)   # pinch screws (M3 x 10)
     return body
 
 
 def camera_plate():
     """Slides on the front end of the arm. The webcam screws to it (1/4 inch tripod screw) or clips on."""
-    body = Box(30, 30, 30) - Box(20.4, 31, 20.4) - bore_z(M3, 32, x=0)
+    body = Box(30, 30, 30) - Box(20.4, 31, 20.4) - bore_z(M3_TAP, 32, x=0)   # pinch screw (M3 x 10)
     body += Pos(0, 0, -20) * Box(50, 30, 10)
     body -= bore_z(6.5, 11, z=-20)
     return body
@@ -269,10 +271,10 @@ def rub_bracket():
     pen slider, to an SG90 seat in front of the pen. The seat stays inside the carriage width, so the pen reaches
     the left page margin (x = -208) without the bracket hitting the front-left idler corner.
     The SG90 shaft points forward; its horn swings the rub lever down to the page. Origin: on the plate face."""
-    plate = Box(14, 4, 26) - bore_y(M3, 5, z=6) - bore_y(M3, 5, z=-6)
-    beam = box(-7, 1, -21.5, 0, -13, 13)                                # passes 2 mm left of the pen slider
-    seat = Pos(10, -33.5, 0) * Box(SG90[1] + 6, 24, SG90[0] + 6)
-    seat -= Pos(10, -35.1, 0) * Box(SG90[1] + 0.4, 23, SG90[0] + 0.4)   # open at the front: the servo slides in
+    plate = box(-7, 2.5, -2, 2, -13, 13) - bore_y(M3, 5, z=6) - bore_y(M3, 5, z=-6)   # 0.5 mm clear of the pen slider
+    beam = box(-7, 1, -24.5, 0, -13, 13)                                # passes 2 mm left of the pen slider
+    seat = Pos(10, -36.5, 0) * Box(SG90[1] + 6, 24, SG90[0] + 6)       # 2.5 mm in front of the pen clamp ears
+    seat -= Pos(10, -38.1, 0) * Box(SG90[1] + 0.4, 23, SG90[0] + 0.4)   # open at the front: the servo slides in
     return plate + beam + seat
 
 
@@ -282,12 +284,25 @@ def rub_lever():
     return horn_hub() + Pos(0, -20, 0) * Box(8, 40, 4) + Pos(0, -42, -3) * Box(18, 15, 4)
 
 
+def idler_spacer():
+    """Sits between the two stacked idlers on an idler corner (belt A at 20 mm, belt B at 32 mm)."""
+    gap = (BELTS[1] - IDLER_H / 2) - (BELTS[0] + IDLER_H / 2)
+    return Cylinder(3.5, gap) - Cylinder(M3 / 2, gap + 1)
+
+
+def board_standoff():
+    """Lifts a board 6 mm off the base board. Four under the Uno R3, four under the Uno Q (same UNO hole pattern),
+    four under the XL4015. An M3 x 25 bolt goes up through the base board, the standoff and the board, with a nut on top."""
+    return Cylinder(3, 6) - Cylinder(M3 / 2, 7)
+
+
 PARTS = {"pen_carriage": pen_carriage, "pen_slider": pen_slider, "y_carriage": y_carriage,
          "motor_mount": motor_mount, "idler_corner": idler_corner, "mast_foot": mast_foot,
          "arm_elbow": arm_elbow, "camera_plate": camera_plate,
          "cradle_mg90s": lambda: servo_cradle(MG90S), "cradle_mg996r": lambda: servo_cradle(MG996R),
          "lifter_finger": lifter_finger, "clamp_finger": clamp_finger, "page_arm": page_arm,
-         "rub_bracket": rub_bracket, "rub_lever": rub_lever}
+         "rub_bracket": rub_bracket, "rub_lever": rub_lever, "idler_spacer": idler_spacer,
+         "board_standoff": board_standoff}
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
