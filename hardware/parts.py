@@ -18,7 +18,7 @@ OUT = Path(__file__).parent / "out"
 # Bought parts
 ROD = 8.0             # smooth rod diameter
 LM8 = (15.0, 24.0)    # LM8UU outer diameter, length
-GUIDE = 3.0           # pen-lift guide rods
+GUIDE = 6.0           # pen-lift guide rods (6 mm: no 3 mm rod sold at the Indian stores checked)
 M3 = 3.4              # clearance hole for M3
 NEMA = (42.3, 31.0, 22.5, 48.0)  # NEMA 17 face, hole spacing, boss diameter, body length
 SG90 = (23.0, 12.5, 27.5)  # SG90 body length, width, tab hole spacing
