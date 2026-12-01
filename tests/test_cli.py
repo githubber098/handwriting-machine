@@ -254,3 +254,13 @@ def test_rebuild_reads_the_stories_file(tmp_path):
     out = tmp_path / "p.json"
     rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"])
     assert any("किताब" in p["text"] for p in json.loads(out.read_text(encoding="utf-8")))
+
+
+def test_page_bad_character_stops_before_the_model(monkeypatch, tmp_path):
+    import pytest
+    import hw.__main__ as m
+    monkeypatch.setattr(m, "_writer", lambda *a: pytest.fail("the model must not load"))
+    monkeypatch.setattr(m, "_style", lambda *a: None)
+    monkeypatch.setattr(sys, "argv", ["hw", "page", "राम ने कहा “चलो”", "--no-strikes", "--out", str(tmp_path / "p.png")])
+    with pytest.raises(SystemExit, match="cannot write these characters: “ ”"):
+        m.main()

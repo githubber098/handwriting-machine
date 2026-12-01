@@ -404,6 +404,11 @@ def cmd_page(a):
     if n > MAX_PAGES * WORDS_PER_PAGE or lines > MAX_PAGES * LINES:  # stop before the model loads
         sys.exit(f"Error: {n} words on {lines} lines is more than {MAX_PAGES} pages "
                  f"(about {MAX_PAGES * WORDS_PER_PAGE} words or {MAX_PAGES * LINES} lines)")
+    from hw.model.data import encode
+    try:  # a bad character stops here, not after minutes of writing
+        encode("".join(t for t in toks if t is not None), script)
+    except VocabError as e:
+        sys.exit(f"Error: {e}")
     style = _style(script)
     strikes = not (a.neat or a.no_strikes)
     corpus = ROOT / f"data/corpus/{script}.txt"
