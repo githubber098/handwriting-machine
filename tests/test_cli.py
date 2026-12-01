@@ -264,3 +264,12 @@ def test_page_bad_character_stops_before_the_model(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["hw", "page", "राम ने कहा “चलो”", "--no-strikes", "--out", str(tmp_path / "p.png")])
     with pytest.raises(SystemExit, match="cannot write these characters: “ ”"):
         m.main()
+
+
+def test_rebuild_asks_for_the_danda(tmp_path):
+    from hw.__main__ import rebuild_prompts
+    import json
+    (tmp_path / "devanagari.txt").write_text("राम घर गया। " * 5, encoding="utf-8")
+    out = tmp_path / "p.json"
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"])
+    assert json.loads(out.read_text(encoding="utf-8"))[0]["text"] == "। । ।"

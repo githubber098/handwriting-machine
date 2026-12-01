@@ -126,21 +126,24 @@ def capital_prompts(text: str, letters: str, have: Counter, need: int, done: set
     return out
 
 
-def capital_letter_prompts(have: Counter, need: int, done: set[str], per_prompt: int = 5) -> list[Prompt]:
-    """Each Roman capital alone, repeated up to `per_prompt` times ("Q Q Q Q Q"), until it has `need` samples.
+def capital_letter_prompts(have: Counter, need: int, done: set[str], per_prompt: int = 5,
+                           letters: str = string.ascii_uppercase, script: Script = "roman") -> list[Prompt]:
+    """Each letter alone, repeated up to `per_prompt` times ("Q Q Q Q Q"), until it has `need` samples.
+
+    The default letters are the Roman capitals; the Hindi danda (।) uses it too.
 
     Ids are numbered per text, and written ids are skipped, so a new list never repeats a written prompt.
     """
     out = []
-    for letter in string.ascii_uppercase:
+    for letter in letters:
         missing, n = need - have[letter], 0
         while missing > 0:
             text = " ".join([letter] * min(per_prompt, missing))
-            pid = f"roman-unit-{hashlib.sha1(text.encode('utf-8')).hexdigest()[:8]}-{n}"
+            pid = f"{script}-unit-{hashlib.sha1(text.encode('utf-8')).hexdigest()[:8]}-{n}"
             n += 1
             if pid in done:
                 continue
-            out.append(Prompt(pid, text, "roman", "unit"))
+            out.append(Prompt(pid, text, script, "unit"))
             missing -= text.count(letter)
     return out
 

@@ -13,7 +13,7 @@ from itertools import chain, zip_longest
 from pathlib import Path
 
 from hw.corpus import fetch_corpus
-from hw.coverage import DEFAULT_TOP, coverage, written
+from hw.coverage import DEFAULT_TOP, coverage, wanted, written
 from hw.ngrams import count
 from hw.prompts import build_prompts, capital_letter_prompts, capital_prompts, order_for_coverage, write_prompts
 
@@ -69,7 +69,7 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
     targets, have = set(), Counter()
     for s in scripts:
         counts = count(texts[s], s)
-        targets |= {(s, n, g) for n, k in DEFAULT_TOP.items() for g, _ in counts[n].most_common(k)}
+        targets |= {(s, n, g) for n, k in DEFAULT_TOP.items() for g in wanted(counts, n, k, s)}
         have.update({(s, n, g): v for n, c in written(samples, s).items() for g, v in c.items()})
     out = order_for_coverage(candidates, targets, have, need)
     caps = Counter(c for x in samples if x.script == "roman" for c in x.text if c.isupper())
@@ -77,6 +77,9 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
         out = capital_prompts(texts["roman"], capitals, caps, CAPITAL_NEED, done) + out
     if capital_letters:
         out = capital_letter_prompts(caps, capital_letters, done) + out
+    if "devanagari" in scripts:  # sentence prompts drop the danda, so it gets prompts of its own
+        dandas = Counter(c for x in samples if x.script == "devanagari" for c in x.text if c == "।")
+        out = capital_letter_prompts(dandas, need, done, letters="।", script="devanagari") + out
     write_prompts(out, out_path)
     return len(out)
 
