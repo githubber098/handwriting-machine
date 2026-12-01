@@ -121,3 +121,12 @@ def test_capital_letter_prompts_repeat_each_short_capital():
     assert not any(p.text[0] == "A" for p in ps) and len({p.id for p in ps}) == len(ps)
     again = capital_letter_prompts(Counter({"A": 15, "Q": 8}), need=15, done={q[0].id})
     assert [p.text for p in again if p.text[0] == "Q"] == ["Q Q Q Q Q", "Q Q"] and q[0].id not in {p.id for p in again}
+
+
+def test_word_lines_put_five_words_on_one_screen():
+    from hw.prompts import Prompt, word_lines
+    ws = [Prompt(f"w{i}", f"क{i}", "devanagari", "word") for i in range(7)]
+    num = Prompt("n", "४५", "devanagari", "number")
+    out = word_lines(ws[:3] + [num] + ws[3:], "devanagari", per_line=5)
+    assert [p.text for p in out] == ["क0 क1 क2 क3 क4", "४५", "क5 क6"]
+    assert out[0].kind == "line" and out[0].id.startswith("devanagari-line-")

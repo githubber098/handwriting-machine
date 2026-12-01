@@ -273,3 +273,13 @@ def test_rebuild_asks_for_the_danda(tmp_path):
     out = tmp_path / "p.json"
     rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"])
     assert json.loads(out.read_text(encoding="utf-8"))[0]["text"] == "। । ।"
+
+
+def test_rebuild_gives_hindi_lines_not_pairs(tmp_path):
+    from hw.__main__ import rebuild_prompts
+    import json
+    (tmp_path / "devanagari.txt").write_text("राम घर गया और सीता किताब पढ़ती रही। " * 5, encoding="utf-8")
+    out = tmp_path / "p.json"
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"])
+    kinds = {p["kind"] for p in json.loads(out.read_text(encoding="utf-8"))[1:]}
+    assert "line" in kinds and not kinds & {"unit", "pair", "word"}
