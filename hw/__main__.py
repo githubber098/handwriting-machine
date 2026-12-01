@@ -52,7 +52,7 @@ def cmd_corpus_stories(a):
 
 
 def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need: int = 3, capitals: str = "",
-                    capital_letters: int = 0) -> int:
+                    capital_letters: int = 0, weak_dir: Path = MODEL) -> int:
     """Write the prompt list, best new coverage per unit first, counted against the samples already written.
 
     First come single Roman capitals, until each has `capital_letters` samples; then words for the chosen
@@ -72,8 +72,14 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
     targets, have = set(), Counter()
     for s in scripts:
         counts = count(texts[s], s)
-        targets |= {(s, n, g) for n, k in DEFAULT_TOP.items() for g in wanted(counts, n, k, s)}
+        t = {(s, n, g) for n, k in DEFAULT_TOP.items() for g in wanted(counts, n, k, s)}
         have.update({(s, n, g): v for n, c in written(samples, s).items() for g, v in c.items()})
+        weak_file = weak_dir / f"weak-{s}.json"
+        if weak_file.exists():  # after `hw model probe`: only what model H spells wrong, `need` more samples each
+            weak = set(json.loads(weak_file.read_text(encoding="utf-8"))["units"])
+            t = {k for k in t if weak & set(k[2])}
+            have.update({k: -have[k] for k in t})
+        targets |= t
     out = order_for_coverage(candidates, targets, have, need)
     caps = Counter(c for x in samples if x.script == "roman" for c in x.text if c.isupper())
     if capitals:
@@ -467,6 +473,30 @@ def cmd_page(a):
         print(f"{flawed} words stopped at the step limit or failed the spelling check")
 
 
+def cmd_model_probe(a):
+    from hw.model.probe import probe, probe_words, weak_units
+    from hw.model.write import MAX_POINTS_PER_CHAR, generate, spelled_ok
+    net, meta = _writer(a, a.script)
+    text = (a.corpus / f"{a.script}.txt").read_text(encoding="utf-8")
+    if (a.corpus / f"{a.script}-stories.txt").exists():
+        text += "\n" + (a.corpus / f"{a.script}-stories.txt").read_text(encoding="utf-8")
+    targets = wanted(count(text, a.script), 1, DEFAULT_TOP[1], a.script)
+    words = probe_words(text, a.script, targets)
+    n = len({w for ws in words.values() for w in ws})
+    print(f"Model H writes {n} test words for {len(targets)} aksharas, once each...")
+
+    def spelled(w: str) -> bool:
+        trace: list[int] = []
+        off = generate(net, meta["norm"], w + " ", a.bias, a.seed, trace=trace)
+        return spelled_ok(trace, len(w)) and len(off) < MAX_POINTS_PER_CHAR * (len(w) + 1)
+    weak = weak_units(probe(words, spelled))
+    out = MODEL / f"weak-{a.script}.json"
+    out.write_text(json.dumps({"units": [u[0] for u in weak]}, ensure_ascii=False), encoding="utf-8")
+    k = rebuild_prompts(a.corpus, a.sessions, a.prompts, [a.script])
+    print(f"{len(weak)} of {len(targets)} aksharas are weak: {' '.join(u[0] for u in weak[:30])}")
+    print(f"Saved {out.relative_to(ROOT)}. {k} prompts now ask only for the weak aksharas.")
+
+
 def cmd_model_sheet(a):
     import cv2
     import numpy as np
@@ -567,6 +597,13 @@ def main():
     c = md.add_parser("speed", help="time training steps on cpu and mps")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_speed)
+    c = md.add_parser("probe", help="find the aksharas model H spells wrong; the prompts then ask only for those")
+    c.add_argument("--script", choices=["devanagari"], default="devanagari")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.add_argument("--prompts", type=Path, default=ROOT / "collector/prompts.json")
+    c.add_argument("--corpus", type=Path, default=ROOT / "data/corpus")
+    c.add_argument("--seed", type=int, default=0)
+    c.set_defaults(f=cmd_model_probe)
     c = md.add_parser("sheet", help="write 20 new words 3 times each, for a check by eye")
     c.add_argument("--script", choices=["roman", "devanagari"], default="roman")
     c.add_argument("--out", type=Path, default=MODEL / "sheet.png")
@@ -585,7 +622,7 @@ def main():
     c.add_argument("text", help="the text, or a path to a .txt file"); c.add_argument("--out", type=Path, default=Path("page.png"))
     c.add_argument("--seed", type=int); c.add_argument("--neat", action="store_true", help="even gaps, bigger letters, no strike-outs")
     c.add_argument("--no-strikes", action="store_true", help="write no strike-outs"); c.set_defaults(f=cmd_page)
-    for c in (md.choices["sheet"], md.choices["calibrate"], sub.choices["write"], sub.choices["page"]):
+    for c in (md.choices["probe"], md.choices["sheet"], md.choices["calibrate"], sub.choices["write"], sub.choices["page"]):
         c.add_argument("--bias", type=float, default=1.0, help="higher is neater and less varied")
         c.add_argument("--ckpt", type=Path, default=None, help="default: model A or model H, from the script")
     c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")

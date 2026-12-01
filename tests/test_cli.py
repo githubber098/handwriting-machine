@@ -283,3 +283,22 @@ def test_rebuild_gives_hindi_words_not_pairs(tmp_path):
     rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"])
     kinds = {p["kind"] for p in json.loads(out.read_text(encoding="utf-8"))[1:]}
     assert "word" in kinds and not kinds & {"unit", "pair"}
+
+
+def test_rebuild_after_a_probe_asks_only_for_weak_aksharas(tmp_path):
+    from hw.__main__ import rebuild_prompts
+    import json
+    (tmp_path / "devanagari.txt").write_text("राम घर गया। सीता किताब पढ़ती। " * 5, encoding="utf-8")
+    (tmp_path / "weak-devanagari.json").write_text(json.dumps({"units": ["घ"]}), encoding="utf-8")
+    out = tmp_path / "p.json"
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"], weak_dir=tmp_path)
+    texts = [p["text"] for p in json.loads(out.read_text(encoding="utf-8"))][1:]
+    assert texts and all("घ" in t for t in texts)
+
+
+def test_probe_without_model_h_says_train_first(monkeypatch, tmp_path):
+    import pytest
+    import hw.__main__ as m
+    monkeypatch.setattr(sys, "argv", ["hw", "model", "probe", "--ckpt", str(tmp_path / "none.ckpt")])
+    with pytest.raises(SystemExit, match="Train model H first"):
+        m.main()
