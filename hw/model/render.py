@@ -60,10 +60,13 @@ class Word:
     hit_limit: bool = False    # generation stopped at the step limit
 
 
-def load_style(stats: Path, calibration: Path) -> Style:
+def load_style(stats: Path, calibration: Path, script: str = "roman") -> Style:
     stats = Path(stats)
     data = json.loads(stats.read_text()) if stats.exists() else {}
-    r = data.get("roman")
+    r = data.get(script)
+    if not r and script != "roman":  # Hindi spec 5.2: the English values until the Hindi pages are labeled
+        print(f"No {script} notebook stats yet: the English values are used.")
+        r = data.get("roman")
     if not r or "ink_bgr" not in r or "right_end" not in r:
         raise StyleError("no Roman notebook stats with the ink color. Run: uv run python -m hw notebook stats")
     cal = json.loads(Path(calibration).read_text()) if Path(calibration).exists() else {}

@@ -24,6 +24,11 @@ DOTS = {"i": 1, "j": 1, ".": 1, ",": 1, ";": 1, ":": 2, "!": 1, "?": 1, "'": 1, 
 DOTS_DEVA = {"ं": 1, "ँ": 1, "़": 1, "ः": 2, ".": 1, ",": 1, "?": 1, "!": 1, ":": 2}
 TRAIL_DEVA = {"ः": 2, ".": 1, ",": 1, "!": 2, "-": 1}
 SPELL_TRIES = 4  # model H writes a word again this many times at most if a character is skipped or repeated
+# Everyday Hindi check words (2 to 4 aksharas, no names), from the 300 most common in the Hindi corpus.
+SHEET_WORDS_DEVA = ("समय", "काम", "बहुत", "कुछ", "लेकिन", "दोनों", "दुनिया", "परिवार", "शिक्षा", "परीक्षा",
+                    "शब्द", "साल", "व्यक्ति", "सभी", "शहर", "तरह", "कारण", "प्रसिद्ध", "महिला", "नदी", "विकास",
+                    "दौरान", "विशेष", "सेवा", "स्थान", "संगीत", "सामाजिक", "अनुसार", "लोगों", "कार्य", "प्राचीन",
+                    "आगे", "इसलिए", "फिर", "उपलब्ध", "आधुनिक")
 INK = (140, 60, 30)  # BGR blue ballpoint, as in the notebook tests
 LINE = (200, 200, 200)
 # Common words for the check sheet. sheet_words() takes the first 20 that are in no owner prompt.
@@ -212,9 +217,10 @@ def draw(strokes: list[np.ndarray], pitch_px: int = 156, thick_px: int | None = 
     return img
 
 
-def sheet_words(sessions: Path) -> list[str]:
+def sheet_words(sessions: Path, script: str = "roman") -> list[str]:
     """20 check words that the owner never wrote, so the sheet shows new words."""
+    pool = SHEET_WORDS_DEVA if script == "devanagari" else SHEET_WORDS
     seen = set()
     if Path(sessions).exists():
         seen = {w.lower() for s in load_sessions(sessions) for w in s.text.split()}
-    return [w for w in SHEET_WORDS if w not in seen][:20]
+    return [w for w in pool if w not in seen][:20]

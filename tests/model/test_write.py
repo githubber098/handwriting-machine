@@ -208,3 +208,9 @@ def test_hindi_generate_encodes_devanagari():
     trace = []
     off = generate(_hindi_net(), NORM, "घर ", seed=0, trace=trace)
     assert len(off) and len(trace) == len(off)
+
+
+def test_sheet_words_devanagari(tmp_path):
+    from hw.units import text_script
+    ws = sheet_words(tmp_path, "devanagari")
+    assert len(ws) == 20 and all(text_script(w) == "devanagari" for w in ws)

@@ -340,14 +340,17 @@ def _script(text: str) -> str:
 MAX_WORDS = 30
 
 
-def _style():
+CALIBRATION = {"roman": MODEL / "calibration.json", "devanagari": MODEL / "calibration-devanagari.json"}
+
+
+def _style(script: str = "roman"):
     from hw.model.render import StyleError, load_style
     try:
-        style = load_style(ROOT / "data/notebook/stats.json", MODEL / "calibration.json")
+        style = load_style(ROOT / "data/notebook/stats.json", CALIBRATION[script], script)
     except StyleError as e:
         sys.exit(f"Error: {e}")
-    if not (MODEL / "calibration.json").exists():
-        print("No calibration: run uv run python -m hw model calibrate")
+    if not CALIBRATION[script].exists():
+        print(f"No calibration: run uv run python -m hw model calibrate --script {script}")
     return style
 
 
@@ -361,7 +364,7 @@ def cmd_write(a):
     if len(a.text.split()) > MAX_WORDS:  # a long text makes one very wide image and uses GBs of memory
         sys.exit(f"Error: write takes one line of at most {MAX_WORDS} words. Pages come in plan 5.")
     script = _script(a.text)
-    style = _style()
+    style = _style(script)
     net, meta = _writer(a, script)
     try:
         words = write_line(net, meta["norm"], a.text, a.bias, a.seed, style)
@@ -390,7 +393,7 @@ def cmd_page(a):
     if n > MAX_PAGES * WORDS_PER_PAGE or lines > MAX_PAGES * LINES:  # stop before the model loads
         sys.exit(f"Error: {n} words on {lines} lines is more than {MAX_PAGES} pages "
                  f"(about {MAX_PAGES * WORDS_PER_PAGE} words or {MAX_PAGES * LINES} lines)")
-    style = _style()
+    style = _style(script)
     strikes = not (a.neat or a.no_strikes)
     corpus = ROOT / "data/corpus/roman.txt"
     if strikes and not corpus.exists():
@@ -442,10 +445,10 @@ def cmd_model_sheet(a):
     import numpy as np
     from hw.model.render import render
     from hw.model.write import sheet_words, write_line
-    style = _style()
+    style = _style(a.script)
     net, meta = _writer(a, a.script)
     tiles, limit = [], 0
-    for word in sheet_words(a.sessions):
+    for word in sheet_words(a.sessions, a.script):
         row = []
         for seed in range(3):
             words = write_line(net, meta["norm"], word, a.bias, seed, style)
@@ -469,9 +472,14 @@ def cmd_model_calibrate(a):
     from hw.model.write import sheet_words, write_word
     if not a.stats.exists() or "roman" not in json.loads(a.stats.read_text()):
         sys.exit("Error: no Roman notebook stats. Run: uv run python -m hw notebook stats")
-    target = json.loads(a.stats.read_text())["roman"]
+    stats = json.loads(a.stats.read_text())
+    if a.script not in stats:
+        print(f"No {a.script} notebook stats yet: the English values are used.")
+    target = stats.get(a.script, stats["roman"])
+    a.out = a.out or CALIBRATION[a.script]
     net, meta = _writer(a, a.script)
-    words = [write_word(net, meta["norm"], w, a.bias, seed)[0] for w in sheet_words(a.sessions) for seed in range(3)]
+    words = [write_word(net, meta["norm"], w, a.bias, seed)[0] for w in sheet_words(a.sessions, a.script)
+             for seed in range(3)]
     before = [measure_word(w) for w in words]
     try:
         c = calibrate(before, target)
@@ -539,7 +547,7 @@ def main():
     c.add_argument("--script", choices=["roman", "devanagari"], default="roman")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.add_argument("--stats", type=Path, default=ROOT / "data/notebook/stats.json")
-    c.add_argument("--out", type=Path, default=MODEL / "calibration.json")
+    c.add_argument("--out", type=Path, default=None, help="default: data/model/calibration.json, or calibration-devanagari.json")
     c.set_defaults(f=cmd_model_calibrate)
     c = sub.add_parser("write", help="write one line (at most 30 words) with model A as a PNG")
     c.add_argument("text"); c.add_argument("--out", type=Path, default=Path("word.png"))

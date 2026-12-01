@@ -189,7 +189,7 @@ def test_page_writes_one_file_per_page(tmp_path, monkeypatch):
     style = Style(thickness=np.array([0.05]), gap=np.array([0.5]), baseline_offset=np.array([0.0]),
                   ink_bgr=(95.0, 67.0, 64.0), ink_sd=8.0, right_end=np.array([0.2]))
     monkeypatch.setattr(m, "_writer", lambda *a: (None, {"norm": [0, 0, 1, 1]}))
-    monkeypatch.setattr(m, "_style", lambda: style)
+    monkeypatch.setattr(m, "_style", lambda *a: style)
     monkeypatch.setattr(w, "make_word", lambda *a, **k: Word([np.array([[0, 0], [1.0, -0.4]])], [0.05]))
     text = tmp_path / "t.txt"
     text.write_text("\n".join(["word"] * 40))

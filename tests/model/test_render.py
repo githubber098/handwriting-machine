@@ -165,3 +165,18 @@ def test_same_seed_same_page():
     words = [Word([np.array([[0, 0], [1.0, -0.4], [2.0, 0]]) + [1, 3]], [0.07])]
     assert (render_page(words, STYLE, 3, 40) == render_page(words, STYLE, 3, 40)).all()
     assert (render_page(words, STYLE, 3, 40) < 200).any()
+
+
+def test_load_style_falls_back_to_roman(tmp_path, capsys):
+    stats = _stats(tmp_path)
+    s = load_style(stats, tmp_path / "none.json", "devanagari")
+    assert s.gap.tolist() == load_style(stats, tmp_path / "none.json").gap.tolist()
+    assert "English values" in capsys.readouterr().out
+
+
+def test_load_style_reads_devanagari(tmp_path):
+    f = _stats(tmp_path)
+    data = json.loads(f.read_text())
+    data["devanagari"] = data["roman"] | {"gap": [1.1]}
+    f.write_text(json.dumps(data))
+    assert load_style(f, tmp_path / "none.json", "devanagari").gap.tolist() == [1.1]
