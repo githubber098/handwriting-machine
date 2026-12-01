@@ -14,7 +14,7 @@ import regex
 from hw.ngrams import count, ngrams, words_of
 from hw.units import Script, units
 
-Kind = Literal["unit", "pair", "triplet", "word", "line", "sentence", "number"]
+Kind = Literal["unit", "pair", "triplet", "word", "sentence", "number"]
 NATIVE_DIGITS = {"devanagari": "०१२३४५६७८९", "kannada": "೦೧೨೩೪೫೬೭೮೯"}
 MIN_UNIT_COUNT = 5
 MIN_WORD_COUNT = 3
@@ -146,28 +146,6 @@ def capital_letter_prompts(have: Counter, need: int, done: set[str], per_prompt:
             out.append(Prompt(pid, text, script, "unit"))
             missing -= text.count(letter)
     return out
-
-
-def word_lines(prompts: list[Prompt], script: Script, per_line: int = 5) -> list[Prompt]:
-    """Put the word prompts of one script on shared screens of `per_line` words, in order: fewer Next taps.
-
-    Owner, 2026-12-01: the same ink in fewer screens. A line takes the place of its first word.
-    """
-    out: list = []
-    line = None
-    for p in prompts:
-        if p.kind != "word" or p.script != script:
-            out.append(p)
-            continue
-        if line is None or len(line) == per_line:
-            line = []
-            out.append(line)
-        line.append(p)
-
-    def merge(ws: list[Prompt]) -> Prompt:
-        text = " ".join(w.text for w in ws)
-        return Prompt(f"{script}-line-{hashlib.sha1(text.encode('utf-8')).hexdigest()[:8]}", text, script, "line")
-    return [x if isinstance(x, Prompt) else merge(x) for x in out]
 
 
 def write_prompts(prompts: list[Prompt], path: Path) -> None:

@@ -15,8 +15,7 @@ from pathlib import Path
 from hw.corpus import fetch_corpus
 from hw.coverage import DEFAULT_TOP, coverage, wanted, written
 from hw.ngrams import count
-from hw.prompts import (build_prompts, capital_letter_prompts, capital_prompts, order_for_coverage, word_lines,
-                        write_prompts)
+from hw.prompts import build_prompts, capital_letter_prompts, capital_prompts, order_for_coverage, write_prompts
 
 CAPITAL_NEED = 40  # samples wanted of each capital chosen with --capitals
 from hw.sessions import SessionError, load_sessions, save_upload
@@ -68,19 +67,14 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
     done = {x.prompt_id for x in samples}
     candidates = [p for p in candidates if p.id not in done]
     if "devanagari" in scripts:
-        # Model H does not join pieces (Hindi spec 6), so single aksharas and pairs only cost screens; words written
-        # in a line have the line's id, so their own word prompts are dropped here.
-        lined = {w for x in samples if x.script == "devanagari" for w in x.text.split()}
-        candidates = [p for p in candidates if p.script != "devanagari"
-                      or (p.kind not in ("unit", "pair") and not (p.kind == "word" and p.text in lined))]
+        # Model H does not join pieces (Hindi spec 6), so single aksharas and pairs only cost screens.
+        candidates = [p for p in candidates if p.script != "devanagari" or p.kind not in ("unit", "pair")]
     targets, have = set(), Counter()
     for s in scripts:
         counts = count(texts[s], s)
         targets |= {(s, n, g) for n, k in DEFAULT_TOP.items() for g in wanted(counts, n, k, s)}
         have.update({(s, n, g): v for n, c in written(samples, s).items() for g, v in c.items()})
     out = order_for_coverage(candidates, targets, have, need)
-    if "devanagari" in scripts:
-        out = word_lines(out, "devanagari")
     caps = Counter(c for x in samples if x.script == "roman" for c in x.text if c.isupper())
     if capitals:
         out = capital_prompts(texts["roman"], capitals, caps, CAPITAL_NEED, done) + out
