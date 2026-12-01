@@ -208,3 +208,20 @@ def test_many_short_lines_stop_first(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["hw", "page", str(text)])
     with pytest.raises(SystemExit, match="pages"):
         m.main()
+
+
+def test_model_h_has_no_pretrain(monkeypatch):
+    import pytest
+    import hw.__main__ as m
+    monkeypatch.setattr(sys, "argv", ["hw", "model", "train", "--stage", "pretrain", "--script", "devanagari"])
+    with pytest.raises(SystemExit, match="model H has no pretrain stage"):
+        m.main()
+
+
+def test_model_h_needs_samples(monkeypatch, tmp_path):
+    import pytest
+    import hw.__main__ as m
+    monkeypatch.setattr(sys, "argv", ["hw", "model", "train", "--stage", "finetune", "--script", "devanagari",
+                                      "--sessions", str(tmp_path)])
+    with pytest.raises(SystemExit, match="0 Hindi samples"):
+        m.main()

@@ -277,22 +277,36 @@ def cmd_model_prep_brush(a):
     print(prep(a.src, MODEL / "brush.npz", a.sessions))
 
 
+MIN_HINDI = 50  # fewer samples cannot make a train and a validation set worth a run
+
+
 def cmd_model_train(a):
     from dataclasses import replace
     from hw.model import train
     cfg = train.PRETRAIN if a.stage == "pretrain" else train.FINETUNE
     if a.steps:
         cfg = replace(cfg, steps=a.steps)
-    items = _model_items(a.stage, a.sessions)
-    init = None
-    if a.stage == "finetune":
-        init = MODEL / "pretrain.best.ckpt"
+    if a.script == "devanagari":
+        if a.stage != "finetune":
+            sys.exit("Error: model H has no pretrain stage; it starts from model A.")
+        from hw.model.data import owner_items
+        items = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
+        if len(items) < MIN_HINDI:
+            sys.exit(f"Error: {len(items)} Hindi samples. Write more on the iPad first (hw serve).")
+        init, ckpt = MODEL / "finetune.best.ckpt", MODEL / "devanagari.ckpt"
         if not init.exists():
-            sys.exit("Error: data/model/pretrain.best.ckpt is missing. Run the pretrain stage first.")
-    device = train.pick_device(items, cfg.sizes) if a.device == "auto" else a.device
+            sys.exit("Error: data/model/finetune.best.ckpt is missing. Model H starts from model A: train it first.")
+    else:
+        items = _model_items(a.stage, a.sessions)
+        init, ckpt = None, MODEL / f"{a.stage}.ckpt"
+        if a.stage == "finetune":
+            init = MODEL / "pretrain.best.ckpt"
+            if not init.exists():
+                sys.exit("Error: data/model/pretrain.best.ckpt is missing. Run the pretrain stage first.")
+    device = train.pick_device(items, cfg.sizes, script=a.script) if a.device == "auto" else a.device
     print(f"{a.stage}: {len(items)} items on {device}. Press Ctrl+C to stop; run again to continue.")
     MODEL.mkdir(parents=True, exist_ok=True)
-    r = train.run(items, MODEL / f"{a.stage}.ckpt", cfg, device, init)
+    r = train.run(items, ckpt, cfg, device, init, a.script)
     print(f"Step {r['step']}, best validation loss {r['best_val_loss']:.3f}")
 
 
@@ -487,6 +501,8 @@ def main():
     c.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="cpu",
                    help="cpu: the Apple GPU (mps) runs out of memory on an 8 GB Mac")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.add_argument("--script", choices=["roman", "devanagari"], default="roman",
+                   help="devanagari trains model H from model A")
     c.set_defaults(f=cmd_model_train)
     c = md.add_parser("prep-brush", help="turn the BRUSH zip into pretraining items")
     c.add_argument("--src", type=Path, default=ROOT / "data/brush/brush.zip")

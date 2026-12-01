@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from hw.model.data import VOCAB, Item, encode, split
+from hw.model.data import VOCABS, Item, encode, split
 from hw.model.net import Synthesis, loss
 
 SEED = 0
@@ -37,7 +37,7 @@ def _norm(items: list[Item]) -> list[float]:
     return [float(v) for v in (*d.mean(0), *d.std(0))]  # mean x, mean y, std x, std y
 
 
-def _batch(items: list[Item], norm: list[float], device: str):
+def _batch(items: list[Item], norm: list[float], device: str, script: str = "roman"):
     t = max(len(i.offsets) for i in items)
     u = max(len(i.text) for i in items)
     seq = np.zeros((len(items), t, 3), np.float32)
@@ -48,7 +48,7 @@ def _batch(items: list[Item], norm: list[float], device: str):
         o[:, :2] = (o[:, :2] - norm[:2]) / norm[2:]
         seq[k, :len(o)] = o
         mask[k, :len(o) - 1] = True
-        text[k, :len(i.text)] = encode(i.text)
+        text[k, :len(i.text)] = encode(i.text, script)
     seq, text = torch.from_numpy(seq).to(device), torch.from_numpy(text).to(device)
     return seq[:, :-1], seq[:, 1:], torch.from_numpy(mask).to(device), text
 
@@ -65,17 +65,17 @@ def _batch_for_step(chunks, step: int):
     return chunks[int(order[idx])]
 
 
-def _loss(net, items, norm, device) -> torch.Tensor:
-    x, y, mask, text = _batch(items, norm, device)
+def _loss(net, items, norm, device, script="roman") -> torch.Tensor:
+    x, y, mask, text = _batch(items, norm, device, script)
     return loss(net(x, text, text != 0), y, mask)
 
 
 @torch.no_grad()
-def _evaluate(net, items, norm, device, size=32) -> float:
+def _evaluate(net, items, norm, device, size=32, script="roman") -> float:
     net.eval()
     total, n = 0.0, 0
     for c in _chunks(items, size):
-        x, y, mask, text = _batch(c, norm, device)
+        x, y, mask, text = _batch(c, norm, device, script)
         total += loss(net(x, text, text != 0), y, mask).item() * mask.sum().item()
         n += mask.sum().item()
     net.train()
@@ -90,12 +90,15 @@ def _save(path: Path, data: dict):
 
 def load_model(ckpt: Path, device: str = "cpu") -> tuple[Synthesis, dict]:
     data = torch.load(ckpt, map_location=device, weights_only=True)
-    net = Synthesis(len(VOCAB) + 1, **data["sizes"]).to(device)
+    script = data.get("script", "roman")  # checkpoints from before model H have no script
+    net = Synthesis(len(VOCABS[script]) + 1, **data["sizes"]).to(device)
     net.load_state_dict(data["model"])
-    return net, {k: v for k, v in data.items() if k not in ("model", "optim")}
+    net.script = script
+    return net, {k: v for k, v in data.items() if k not in ("model", "optim")} | {"script": script}
 
 
-def run(items: list[Item], ckpt: Path, cfg: Config, device: str, init: Path | None = None) -> dict:
+def run(items: list[Item], ckpt: Path, cfg: Config, device: str, init: Path | None = None,
+        script: str = "roman") -> dict:
     ckpt = Path(ckpt)
     best_path = ckpt.with_suffix(".best.ckpt")
     train_items, val_items = split(items, cfg.val_share)
@@ -107,11 +110,15 @@ def run(items: list[Item], ckpt: Path, cfg: Config, device: str, init: Path | No
     elif init:
         data = torch.load(init, map_location=device, weights_only=True)
         sizes, norm = data["sizes"], data["norm"]  # a fine-tune keeps the units of its start model
-        data = {"model": data["model"]}
+        model = data["model"]
+        if data.get("script", "roman") != script:  # model H from model A: new letter columns
+            from hw.model.transfer import transfer
+            model = transfer(model, len(VOCABS[script]) + 1, sizes)
+        data = {"model": model}
     else:
         data, sizes, norm = {}, dict(cfg.sizes), _norm(train_items)
     torch.manual_seed(SEED)
-    net = Synthesis(len(VOCAB) + 1, **sizes).to(device)
+    net = Synthesis(len(VOCABS[script]) + 1, **sizes).to(device)
     opt = torch.optim.Adam(net.parameters(), lr=cfg.lr)
     if "model" in data:
         net.load_state_dict(data["model"])
@@ -122,13 +129,13 @@ def run(items: list[Item], ckpt: Path, cfg: Config, device: str, init: Path | No
 
     def state() -> dict:
         return {"model": net.state_dict(), "optim": opt.state_dict(), "step": step, "norm": norm,
-                "sizes": sizes, "best_val_loss": best, "bad": bad, "val_loss": val}
+                "sizes": sizes, "best_val_loss": best, "bad": bad, "val_loss": val, "script": script}
 
     chunks = _chunks(train_items, cfg.batch)
     t0, done = time.time(), step
     try:
         while step < cfg.steps:
-            value = _loss(net, _batch_for_step(chunks, step), norm, device)
+            value = _loss(net, _batch_for_step(chunks, step), norm, device, script)
             opt.zero_grad()
             value.backward()
             torch.nn.utils.clip_grad_norm_(net.parameters(), 10.0)
@@ -136,7 +143,7 @@ def run(items: list[Item], ckpt: Path, cfg: Config, device: str, init: Path | No
             step += 1
             stop = False
             if step % cfg.val_every == 0 or step == cfg.steps:
-                val = _evaluate(net, val_items, norm, device)
+                val = _evaluate(net, val_items, norm, device, script=script)
                 if val < best:
                     best, bad = val, 0
                     _save(best_path, state())
@@ -156,19 +163,19 @@ def run(items: list[Item], ckpt: Path, cfg: Config, device: str, init: Path | No
     return {"step": step, "val_loss": val, "best_val_loss": best}
 
 
-def pick_device(items: list[Item], sizes: dict, batch: int = 16) -> str:
+def pick_device(items: list[Item], sizes: dict, batch: int = 16, script: str = "roman") -> str:
     """The faster of cpu and mps for 5 real training steps. Small LSTM steps can be slower on mps."""
     devices = ["cpu"] + (["mps"] if torch.backends.mps.is_available() else [])
     chunks = _chunks(items, batch)
     norm, times = _norm(items), {}
     for d in devices:
         torch.manual_seed(SEED)
-        net = Synthesis(len(VOCAB) + 1, **sizes).to(d)
+        net = Synthesis(len(VOCABS[script]) + 1, **sizes).to(d)
         opt = torch.optim.Adam(net.parameters())
         for s in range(6):  # step 0 warms up and is not timed
             if s == 1:
                 t0 = time.time()
-            v = _loss(net, _batch_for_step(chunks, s), norm, d)
+            v = _loss(net, _batch_for_step(chunks, s), norm, d, script)
             opt.zero_grad(); v.backward(); opt.step()
         if d == "mps":
             torch.mps.synchronize()

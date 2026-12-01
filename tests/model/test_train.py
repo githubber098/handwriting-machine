@@ -68,3 +68,25 @@ def test_checkpoint_loads_on_cpu(tmp_path):
 
 def test_stage_configs():
     assert PRETRAIN.lr == 1e-3 and FINETUNE.lr == 1e-4 and FINETUNE.patience == 10
+
+
+def test_run_devanagari_from_roman(tmp_path):
+    from hw.model.data import VOCABS
+    run(ITEMS, tmp_path / "pre.ckpt", replace(CFG, steps=3), "cpu")
+    _, pre = load_model(tmp_path / "pre.best.ckpt")
+    hindi = [Item(["घर", "कल", "आप"][i % 3], it.offsets, it.key) for i, it in enumerate(ITEMS)]
+    run(hindi, tmp_path / "h.ckpt", replace(CFG, steps=3, sizes={}), "cpu", init=tmp_path / "pre.best.ckpt",
+        script="devanagari")
+    data = torch.load(tmp_path / "h.ckpt", weights_only=True)
+    assert data["script"] == "devanagari" and data["norm"] == pre["norm"]
+    net, meta = load_model(tmp_path / "h.best.ckpt")
+    assert net.vocab == len(VOCABS["devanagari"]) + 1 and net.script == "devanagari" == meta["script"]
+
+
+def test_load_old_ckpt_is_roman(tmp_path):
+    run(ITEMS, tmp_path / "a.ckpt", replace(CFG, steps=3), "cpu")
+    data = torch.load(tmp_path / "a.ckpt", weights_only=True)
+    data.pop("script", None)
+    torch.save(data, tmp_path / "old.ckpt")
+    net, meta = load_model(tmp_path / "old.ckpt")
+    assert net.script == "roman" == meta["script"]
