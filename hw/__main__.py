@@ -43,6 +43,14 @@ def cmd_corpus(a):
         print(f"{s}: {len(text):,} characters")
 
 
+def cmd_corpus_stories(a):
+    from hw.corpus import fetch_wikisource, story_titles
+    a.corpus.mkdir(parents=True, exist_ok=True)
+    text = fetch_wikisource(story_titles())
+    (a.corpus / "devanagari-stories.txt").write_text(text, encoding="utf-8")
+    print(f"devanagari-stories: {len(text):,} characters")
+
+
 def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need: int = 3, capitals: str = "",
                     capital_letters: int = 0) -> int:
     """Write the prompt list, best new coverage per unit first, counted against the samples already written.
@@ -51,6 +59,9 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
     capitals, until each has CAPITAL_NEED samples.
     """
     texts = {s: (corpus / f"{s}.txt").read_text(encoding="utf-8") for s in scripts}
+    for s in scripts:  # everyday text (Hindi spec 5.1), when it was fetched
+        if (corpus / f"{s}-stories.txt").exists():
+            texts[s] += "\n" + (corpus / f"{s}-stories.txt").read_text(encoding="utf-8")
     candidates = mix([build_prompts(texts[s], s) for s in scripts])
     samples = load_sessions(sessions) if sessions.exists() else []
     done = {x.prompt_id for x in samples}
@@ -505,6 +516,8 @@ def main():
     p = argparse.ArgumentParser(prog="hw")
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("corpus"); c.add_argument("--articles", type=int, default=300); c.set_defaults(f=cmd_corpus)
+    c = sub.add_parser("corpus-stories", help="everyday Hindi from Premchand on Wikisource")
+    c.set_defaults(f=cmd_corpus_stories)
     c = sub.add_parser("prompts"); c.add_argument("--out", type=Path, default=ROOT / "collector/prompts.json"); c.set_defaults(f=cmd_prompts)
     c.add_argument("--scripts", nargs="+", choices=SCRIPTS, default=list(SCRIPTS), help="for example: --scripts roman")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")

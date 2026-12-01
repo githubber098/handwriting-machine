@@ -244,3 +244,13 @@ def test_cli_hindi_needs_model_h(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["hw", "write", "नमस्ते"])
     with pytest.raises(SystemExit, match="Train model H first"):
         m.main()
+
+
+def test_rebuild_reads_the_stories_file(tmp_path):
+    from hw.__main__ import rebuild_prompts
+    import json
+    (tmp_path / "devanagari.txt").write_text("राम घर गया। " * 5, encoding="utf-8")
+    (tmp_path / "devanagari-stories.txt").write_text("सीता किताब पढ़ती। " * 5, encoding="utf-8")
+    out = tmp_path / "p.json"
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"])
+    assert any("किताब" in p["text"] for p in json.loads(out.read_text(encoding="utf-8")))
