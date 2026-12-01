@@ -395,12 +395,17 @@ def cmd_page(a):
                  f"(about {MAX_PAGES * WORDS_PER_PAGE} words or {MAX_PAGES * LINES} lines)")
     style = _style(script)
     strikes = not (a.neat or a.no_strikes)
-    corpus = ROOT / "data/corpus/roman.txt"
+    corpus = ROOT / f"data/corpus/{script}.txt"
     if strikes and not corpus.exists():
         print("No corpus, so no strike-outs. Run: uv run python -m hw corpus")
         strikes = False
     rng = np.random.default_rng(a.seed)
-    plan = plan_edits(toks, style, Drafts.train(corpus.read_text(encoding="utf-8")) if strikes else None, rng, strikes)
+    drafts = None
+    if strikes:
+        stories = corpus.with_name(f"{script}-stories.txt")
+        texts = [corpus.read_text(encoding="utf-8")] + ([stories.read_text(encoding="utf-8")] if stories.exists() else [])
+        drafts = Drafts.train("\n".join(texts), script)
+    plan = plan_edits(toks, style, drafts, rng, strikes)
     net, meta = _writer(a, script)
     size = NEAT_SIZE if a.neat else 1.0
     count = [0]

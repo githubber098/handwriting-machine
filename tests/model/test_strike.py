@@ -172,3 +172,52 @@ def test_single_cuts_rise_to_the_right():
         [cut] = strike(word, "single", np.random.default_rng(seed)).strokes[2:]
         rise = np.degrees(np.arctan2(cut[0, 1] - cut[-1, 1], cut[-1, 0] - cut[0, 0]))  # y points down
         assert -1.5 <= rise <= 9.5
+
+
+HINDI = "मैं घर गया। वह घर पर था। मैं किताब पढ़ता हूँ। वह किताब लाया। हम घर पर किताब पढ़ते हैं।"
+
+
+def test_matra_slip():
+    from hw.model.strike import matra_slip
+    assert "कीताब" in {matra_slip("किताब", np.random.default_rng(s)) for s in range(30)}
+    assert matra_slip("घर", np.random.default_rng(0)) in {"घरं", None}
+    assert matra_slip("", np.random.default_rng(0)) is None
+
+
+def test_hindi_drafts_fall_back(monkeypatch):
+    import hw.model.strike as st
+    monkeypatch.setattr(st, "SLIP_SHARE", 1.0)
+    monkeypatch.setattr(st, "matra_slip", lambda w, rng: None)
+    d = Drafts.train(HINDI, "devanagari")
+    for seed in range(30):
+        out = d.draft(["मैं"], ["घर"], 1, np.random.default_rng(seed))
+        assert out and out != ["घर"] and all("ऀ" <= w[0] <= "ॿ" for w in out)
+
+
+def test_hindi_drafts_use_slips():
+    d = Drafts.train(HINDI, "devanagari")
+    outs = {tuple(d.draft(["मैं"], ["किताब"], 1, np.random.default_rng(s))) for s in range(60)}
+    assert ("कीताब",) in outs
+
+
+def test_hindi_z_counts_aksharas():
+    from hw.model.strike import pick_shape
+    assert "z" in {pick_shape(style(0.0), np.random.default_rng(s), "विद्यार्थियों") for s in range(200)}
+    assert "z" not in {pick_shape(style(0.0), np.random.default_rng(s), "प्रतिनिधित्वकारी") for s in range(200)}
+
+
+def test_hindi_page_gets_min_strikes():
+    from hw.model.strike import MIN_PER_PAGE
+    out = plan_edits(["घर", "किताब"] * 20, style(0.0), Drafts.train(HINDI, "devanagari"),
+                     np.random.default_rng(0), on=True)
+    assert sum(isinstance(t, tuple) for t in out) >= MIN_PER_PAGE
+
+
+def test_hindi_start_kind_cuts_whole_aksharas():
+    d = Drafts.train(HINDI, "devanagari")
+    for seed in range(40):
+        out = plan_edits(["किताब"] * 30, style(1.0), d, np.random.default_rng(seed), on=True)
+        for t in out:
+            if isinstance(t, tuple) and t[0] == "start":
+                assert not ("ा" <= t[1][0][-1] <= "्" and len(t[1][0]) == 1)  # never a lone matra
+                assert t[1][0][-1] != "्"  # never ends on a virama

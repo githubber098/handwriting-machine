@@ -3,13 +3,15 @@
 The owner's text is always the final text. A small word model, trained on the Roman corpus in under a second,
 invents the struck first draft: no language model is needed.
 """
+import unicodedata
 from collections import Counter
 
 import numpy as np
 
-from hw.model.data import VOCAB
+from hw.model.data import VOCABS
 from hw.model.render import Style, Word
 from hw.ngrams import words_of
+from hw.units import units
 
 # Counted by hand on the 17 struck boxes of the 6 checked notebook pages (2026-11-26).
 KINDS = {"above": 7, "delete": 6, "start": 2}  # correction above; struck word, text goes on; struck first letters
@@ -18,6 +20,9 @@ ABOVE_WORDS = {1: 6, 2: 1}                     # real words written above them
 TRIES = 20
 MIN_PER_PAGE = 2   # owner (2026-11-26): at least 2 strike-outs on a page
 PAGE_WORDS = 300   # about one full page of words
+SLIP_SHARE = 0.5   # Hindi drafts: this share tries a matra slip first (Hindi spec 6)
+SWAPS = {"ि": "ी", "ी": "ि", "ु": "ू", "ू": "ु"}
+NASAL = "ंँ"
 
 
 def _pick(counts: dict, rng: np.random.Generator):
@@ -26,25 +31,40 @@ def _pick(counts: dict, rng: np.random.Generator):
     return keys[rng.choice(len(keys), p=p / p.sum())]
 
 
+def _is_letter(c: str) -> bool:
+    return c.isalnum() or unicodedata.category(c)[0] == "M"  # Devanagari matras are marks, not letters
+
+
 def _bare(word: str) -> str:
-    return "".join(c for c in word.lower() if c.isalnum())
+    return "".join(c for c in word.lower() if _is_letter(c))
+
+
+def matra_slip(word: str, rng) -> str | None:
+    """One mistake Hindi writers make: a short or long matra swap, a lost nasal mark, or an added anusvara."""
+    out = [word[:i] + SWAPS[c] + word[i + 1:] for i, c in enumerate(word) if c in SWAPS]
+    out += [word[:i] + word[i + 1:] for i, c in enumerate(word) if c in NASAL]
+    if word and word[-1] not in NASAL + "्" and _is_letter(word[-1]):
+        out.append(word + "ं")
+    return out[int(rng.integers(len(out)))] if out else None
 
 
 class Drafts:
     """Word counts after each 2-word and 1-word context."""
 
-    def __init__(self, tri: dict, bi: dict, uni: Counter):
-        self.tri, self.bi, self.uni = tri, bi, uni
+    def __init__(self, tri: dict, bi: dict, uni: Counter, script: str = "roman"):
+        self.tri, self.bi, self.uni, self.script = tri, bi, uni, script
 
     @classmethod
-    def train(cls, text: str) -> "Drafts":
-        ws = [w for w in words_of(text, "roman") if w.isalpha() and all(c in VOCAB for c in w)]  # no "41st" drafts
+    def train(cls, text: str, script: str = "roman") -> "Drafts":
+        vocab = VOCABS[script]
+        ws = [w for w in words_of(text, script)
+              if w and w[0].isalpha() and all((c.isalpha() or unicodedata.category(c)[0] == "M") and c in vocab for c in w)]  # no "41st" drafts
         tri, bi = {}, {}
         for a, b, c in zip(ws, ws[1:], ws[2:]):
             tri.setdefault((a, b), Counter())[c] += 1
         for a, b in zip(ws, ws[1:]):
             bi.setdefault(a, Counter())[b] += 1
-        return cls(tri, bi, Counter(ws))
+        return cls(tri, bi, Counter(ws), script)
 
     def _next(self, ctx: list[str], rng) -> str:
         if len(ctx) >= 2 and tuple(ctx[-2:]) in self.tri:
@@ -57,6 +77,10 @@ class Drafts:
         """n words that could follow prev but are not the real words. new_letter: the first letter differs too."""
         ctx0 = [_bare(w) for w in prev]
         target = [_bare(w) for w in real[:n]]
+        if self.script == "devanagari" and n == 1 and target and rng.random() < SLIP_SHARE:
+            slip = matra_slip(target[0], rng)
+            if slip and slip != target[0] and not (new_letter and slip[:1] == target[0][:1]):
+                return [slip]
         for _ in range(TRIES):
             ctx, out = list(ctx0), []
             for _ in range(n):
@@ -64,7 +88,7 @@ class Drafts:
                 ctx.append(out[-1])
             if out == target or (new_letter and out[0][:1] == target[0][:1]):
                 continue
-            if real and real[0][:1].isupper():
+            if self.script == "roman" and real and real[0][:1].isupper():
                 out[0] = out[0][:1].upper() + out[0][1:]
             return out
         return None
@@ -77,7 +101,7 @@ def pick_shape(style: Style, rng, word: str = "") -> str:
     """single, double or z. The owner's scribble tags were pointers and dashes; the owner wants a z cut there."""
     shapes = {("z" if k == "scribble" else k): v for k, v in style.strike_shapes.items()}
     shape = _pick(shapes, rng) if shapes else "single"
-    return "single" if shape == "z" and len(word) > Z_MAX_LETTERS else shape
+    return "single" if shape == "z" and len(units(word)) > Z_MAX_LETTERS else shape  # aksharas for Hindi
 
 
 def _line(x0: float, x1: float, y0: float, y1: float, rng, n: int = 14) -> np.ndarray:
@@ -166,7 +190,7 @@ def plan_edits(words: list[str | None], style: Style, drafts: Drafts, rng, on: b
                     event = d and ("delete", d)
                 else:
                     d = drafts.draft(prev, run, 1, rng, new_letter=True)
-                    event = d and ("start", [d[0][:int(rng.integers(1, 3))]])
+                    event = d and ("start", ["".join(units(d[0])[:int(rng.integers(1, 3))])])
                 if event:
                     out.append(event)
                     pending = False
