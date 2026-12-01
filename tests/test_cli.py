@@ -188,7 +188,7 @@ def test_page_writes_one_file_per_page(tmp_path, monkeypatch):
     from hw.model.render import Style, Word
     style = Style(thickness=np.array([0.05]), gap=np.array([0.5]), baseline_offset=np.array([0.0]),
                   ink_bgr=(95.0, 67.0, 64.0), ink_sd=8.0, right_end=np.array([0.2]))
-    monkeypatch.setattr(m, "_writer", lambda a: (None, {"norm": [0, 0, 1, 1]}))
+    monkeypatch.setattr(m, "_writer", lambda *a: (None, {"norm": [0, 0, 1, 1]}))
     monkeypatch.setattr(m, "_style", lambda: style)
     monkeypatch.setattr(w, "make_word", lambda *a, **k: Word([np.array([[0, 0], [1.0, -0.4]])], [0.05]))
     text = tmp_path / "t.txt"
@@ -224,4 +224,23 @@ def test_model_h_needs_samples(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["hw", "model", "train", "--stage", "finetune", "--script", "devanagari",
                                       "--sessions", str(tmp_path)])
     with pytest.raises(SystemExit, match="0 Hindi samples"):
+        m.main()
+
+
+def test_cli_mixed_text_errors(monkeypatch):
+    import pytest
+    import hw.__main__ as m
+    monkeypatch.setattr(m, "_writer", lambda *a: pytest.fail("the model must not load"))
+    monkeypatch.setattr(sys, "argv", ["hw", "write", "नमस्ते hello"])
+    with pytest.raises(SystemExit, match="mixes scripts"):
+        m.main()
+
+
+def test_cli_hindi_needs_model_h(monkeypatch, tmp_path):
+    import pytest
+    import hw.__main__ as m
+    monkeypatch.setattr(m, "CKPT", {"roman": tmp_path / "a.ckpt", "devanagari": tmp_path / "none.ckpt"})
+    monkeypatch.setattr(m, "_style", lambda *a: None)
+    monkeypatch.setattr(sys, "argv", ["hw", "write", "नमस्ते"])
+    with pytest.raises(SystemExit, match="Train model H first"):
         m.main()

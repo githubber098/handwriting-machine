@@ -153,3 +153,58 @@ def test_each_word_gets_its_own_slant(monkeypatch):
     leans = [float(s[1, 0] - s[0, 0]) for s in tops]  # positive leans right
     deg = np.degrees(np.arctan(np.array(leans) / 0.5))
     assert 2.0 <= np.std(deg) <= 4.0
+
+
+def test_spelled_ok():
+    from hw.model.write import spelled_ok
+    assert spelled_ok([0, 0, 1, 2, 2, 3, 4], 4)
+    assert not spelled_ok([0, 2, 3, 4], 4)        # skipped 1
+    assert not spelled_ok([0, 1, 2, 1, 2, 3], 4)  # went back: a repeat
+    assert not spelled_ok([0, 1, 2], 4)           # stopped early
+
+
+def test_roman_write_word_does_not_retry(monkeypatch):
+    import hw.model.write as w
+    calls = []
+    real = w.generate
+    monkeypatch.setattr(w, "generate", lambda *a, **k: calls.append(k) or real(*a, **k))
+    w.write_word(NET, NORM, "go", 1.0, 0)
+    assert calls == [{}]  # once, with no trace
+
+
+def _hindi_net():
+    from hw.model.data import VOCABS
+    torch.manual_seed(0)
+    net = Synthesis(len(VOCABS["devanagari"]) + 1, hidden=8, k=2, m=2)
+    net.script = "devanagari"
+    return net
+
+
+def test_hindi_word_is_written_again_until_spelled(monkeypatch):
+    import hw.model.write as w
+    real, traces = w.generate, iter([[0, 2], [0, 1, 2]])  # the first try skips a character
+
+    def fake(*a, trace=None, **k):
+        trace.extend(next(traces))
+        return real(*a, **k)
+    monkeypatch.setattr(w, "generate", fake)
+    _, flawed = w.write_word(_hindi_net(), NORM, "घर", 1.0, 0)  # 2 characters: घ र
+    assert flawed is False
+
+
+def test_hindi_word_that_never_passes_is_flagged(monkeypatch):
+    import hw.model.write as w
+    real = w.generate
+
+    def fake(*a, trace=None, **k):
+        trace.extend([0, 5])
+        return real(*a, **k)
+    monkeypatch.setattr(w, "generate", fake)
+    _, flawed = w.write_word(_hindi_net(), NORM, "घर", 1.0, 0)
+    assert flawed is True
+
+
+def test_hindi_generate_encodes_devanagari():
+    trace = []
+    off = generate(_hindi_net(), NORM, "घर ", seed=0, trace=trace)
+    assert len(off) and len(trace) == len(off)

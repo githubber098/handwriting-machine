@@ -21,6 +21,9 @@ DOT = 0.02  # pitch units: the model's stray dots are 0-0.01, its short i-stems 
 MARK = 0.1  # pitch units: a stroke smaller than this is a mark (a dot, or the model's short i-stem)
 TRAIL = {"i": 2, "j": 1, "-": 1, ".": 1, ",": 1, "'": 1, '"': 2, ":": 2, ";": 2, "!": 2}  # marks a final character has
 DOTS = {"i": 1, "j": 1, ".": 1, ",": 1, ";": 1, ":": 2, "!": 1, "?": 1, "'": 1, '"': 2, "%": 2}
+DOTS_DEVA = {"ं": 1, "ँ": 1, "़": 1, "ः": 2, ".": 1, ",": 1, "?": 1, "!": 1, ":": 2}
+TRAIL_DEVA = {"ः": 2, ".": 1, ",": 1, "!": 2, "-": 1}
+SPELL_TRIES = 4  # model H writes a word again this many times at most if a character is skipped or repeated
 INK = (140, 60, 30)  # BGR blue ballpoint, as in the notebook tests
 LINE = (200, 200, 200)
 # Common words for the check sheet. sheet_words() takes the first 20 that are in no owner prompt.
@@ -31,13 +34,15 @@ SHEET_WORDS = ("garden", "window", "yellow", "quickly", "brother", "market", "si
 
 
 @torch.no_grad()
-def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None) -> np.ndarray:
+def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | None = None,
+             trace: list[int] | None = None) -> np.ndarray:
     """(N, 3) offsets [dx, dy, end] in pitch units.
 
     Bias sampling as in Graves 2013, section 5.4: a higher bias gives a neater, less varied path.
     Generation stops when the attention window passes the last character, or at the step limit.
+    trace gets the character the attention is on at each step (the spelling check uses it).
     """
-    ids = torch.from_numpy(encode(text))[None]  # a bad character stops here, before any work
+    ids = torch.from_numpy(encode(text, getattr(net, "script", "roman")))[None]  # a bad character stops here, before any work
     device = next(net.parameters()).device
     ids = ids.to(device)
     g = torch.Generator().manual_seed(seed) if seed is not None else None
@@ -56,6 +61,8 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
         out_pts.append([dx, dy, end])
         x = torch.tensor([[dx, dy, end]], dtype=torch.float32, device=device)
         phi = o.phi[0, 0]
+        if trace is not None:
+            trace.append(int(phi[:-1].argmax()))
         if phi[-1] > phi[:-1].max():
             break
     off = np.array(out_pts, np.float32)
@@ -64,14 +71,15 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
     return off
 
 
-def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
+def drop_stray_dots(strokes: list[np.ndarray], word: str, script: str = "roman") -> list[np.ndarray]:
     """Remove dots the word's characters do not need.
 
     1. Keep only as many tiny dots as the word's i, j and punctuation have, the first ones drawn.
     2. Marks right of the last letter: keep only as many as the word's final i and punctuation have.
     3. Marks left of the first letter: the same rule for the word's first characters.
     """
-    left = sum(DOTS.get(c, 0) for c in word)
+    dots, trail = (DOTS_DEVA, TRAIL_DEVA) if script == "devanagari" else (DOTS, TRAIL)
+    left = sum(dots.get(c, 0) for c in word)
     out = []
     for s in strokes:
         if np.ptp(s, 0).max() < DOT:
@@ -86,9 +94,9 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
     right = max(s[:, 0].max() for s in big)
     allow = 0
     for c in reversed(word):
-        if c not in TRAIL:
+        if c not in trail:
             break
-        allow += TRAIL[c]
+        allow += trail[c]
     trailing = sorted((i for i, s in enumerate(out) if np.ptp(s, 0).max() < MARK and s[:, 0].min() > right),
                       key=lambda i: out[i][:, 0].min())
     drop = set(trailing[allow:])
@@ -96,9 +104,9 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str) -> list[np.ndarray]:
     first = min(s[:, 0].min() for s in big)
     allow = 0
     for c in word:
-        if c not in TRAIL:
+        if c not in trail:
             break
-        allow += TRAIL[c]
+        allow += trail[c]
     leading = sorted((i for i, s in enumerate(out) if np.ptp(s, 0).max() < MARK and s[:, 0].max() < first),
                      key=lambda i: -out[i][:, 0].max())
     drop |= set(leading[allow:])
@@ -118,16 +126,34 @@ def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
     return strokes
 
 
+def spelled_ok(trace: list[int], n: int) -> bool:
+    """True if the attention went over the n characters of the word in order: from 0, one at a time, to n - 1."""
+    seen = [c for i, c in enumerate(trace) if i == 0 or c != trace[i - 1]]
+    return bool(seen) and seen[0] == 0 and all(b == a + 1 for a, b in zip(seen, seen[1:])) and seen[-1] >= n - 1
+
+
 def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int | None = None
                ) -> tuple[list[np.ndarray], bool]:
-    """(strokes in pitch units, True if generation stopped at the step limit).
+    """(strokes in pitch units, True if generation stopped at the step limit or failed the spelling check).
 
     A space follows the word: without it, generation stops while the pen still draws the last letter
-    (an open o, a g without a tail).
+    (an open o, a g without a tail). Model H words get the spelling check (Hindi spec 4); model A words do not,
+    so the English output stays the same.
     """
     from hw.model.strokes import from_offsets
-    off = generate(net, norm, word + " ", bias, seed)
-    return drop_stray_dots(drop_next_word(from_offsets(off)), word), len(off) >= MAX_POINTS_PER_CHAR * (len(word) + 1)
+    script = getattr(net, "script", "roman")
+    limit = MAX_POINTS_PER_CHAR * (len(word) + 1)
+    if script == "roman":
+        off = generate(net, norm, word + " ", bias, seed)
+        return drop_stray_dots(drop_next_word(from_offsets(off)), word), len(off) >= limit
+    for k in range(SPELL_TRIES):
+        trace: list[int] = []
+        s = seed if k == 0 or seed is None else seed * 10 + k
+        off = generate(net, norm, word + " ", bias, s, trace=trace)
+        ok = spelled_ok(trace, len(word)) and len(off) < limit
+        if ok:
+            break
+    return drop_stray_dots(drop_next_word(from_offsets(off)), word, script), not ok
 
 
 def make_word(net, norm: list[float], word: str, bias: float, seed: int | None, style: Style,

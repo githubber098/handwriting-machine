@@ -316,11 +316,25 @@ def cmd_model_speed(a):
     print(f"Faster device: {pick_device(owner_items(a.sessions), {})}")
 
 
-def _writer(a):
+CKPT = {"roman": MODEL / "finetune.best.ckpt", "devanagari": MODEL / "devanagari.best.ckpt"}
+TRAIN_HINT = {"roman": "Train model A first (uv run python -m hw model train).",
+              "devanagari": "Train model H first (uv run python -m hw model train --stage finetune --script devanagari)."}
+
+
+def _writer(a, script: str = "roman"):
     from hw.model.train import load_model
-    if not a.ckpt.exists():
-        sys.exit(f"Error: {a.ckpt} is missing. Train model A first (uv run python -m hw model train).")
-    return load_model(a.ckpt)
+    ckpt = a.ckpt or CKPT[script]
+    if not ckpt.exists():
+        sys.exit(f"Error: {ckpt.relative_to(ROOT) if ckpt.is_relative_to(ROOT) else ckpt} is missing. {TRAIN_HINT[script]}")
+    return load_model(ckpt)
+
+
+def _script(text: str) -> str:
+    from hw.units import text_script
+    try:
+        return text_script(text)
+    except ValueError as e:
+        sys.exit(f"Error: {e}")
 
 
 MAX_WORDS = 30
@@ -346,8 +360,9 @@ def cmd_write(a):
         sys.exit("Error: no text to write")
     if len(a.text.split()) > MAX_WORDS:  # a long text makes one very wide image and uses GBs of memory
         sys.exit(f"Error: write takes one line of at most {MAX_WORDS} words. Pages come in plan 5.")
+    script = _script(a.text)
     style = _style()
-    net, meta = _writer(a)
+    net, meta = _writer(a, script)
     try:
         words = write_line(net, meta["norm"], a.text, a.bias, a.seed, style)
     except VocabError as e:
@@ -371,6 +386,7 @@ def cmd_page(a):
     if not n:
         sys.exit("Error: no text to write")
     lines = toks.count(None) + 1
+    script = _script(text)
     if n > MAX_PAGES * WORDS_PER_PAGE or lines > MAX_PAGES * LINES:  # stop before the model loads
         sys.exit(f"Error: {n} words on {lines} lines is more than {MAX_PAGES} pages "
                  f"(about {MAX_PAGES * WORDS_PER_PAGE} words or {MAX_PAGES * LINES} lines)")
@@ -382,7 +398,7 @@ def cmd_page(a):
         strikes = False
     rng = np.random.default_rng(a.seed)
     plan = plan_edits(toks, style, Drafts.train(corpus.read_text(encoding="utf-8")) if strikes else None, rng, strikes)
-    net, meta = _writer(a)
+    net, meta = _writer(a, script)
     size = NEAT_SIZE if a.neat else 1.0
     count = [0]
 
@@ -416,6 +432,9 @@ def cmd_page(a):
         cv2.imwrite(str(out), render_page(page, style, None if a.seed is None else a.seed * 100 + k))
         print(f"Saved {out}")
     print(f"{struck} struck-out words")
+    flawed = sum(x.hit_limit for x in items if x is not None and not isinstance(x, Edit))
+    if flawed:
+        print(f"{flawed} words stopped at the step limit or failed the spelling check")
 
 
 def cmd_model_sheet(a):
@@ -424,7 +443,7 @@ def cmd_model_sheet(a):
     from hw.model.render import render
     from hw.model.write import sheet_words, write_line
     style = _style()
-    net, meta = _writer(a)
+    net, meta = _writer(a, a.script)
     tiles, limit = [], 0
     for word in sheet_words(a.sessions):
         row = []
@@ -451,7 +470,7 @@ def cmd_model_calibrate(a):
     if not a.stats.exists() or "roman" not in json.loads(a.stats.read_text()):
         sys.exit("Error: no Roman notebook stats. Run: uv run python -m hw notebook stats")
     target = json.loads(a.stats.read_text())["roman"]
-    net, meta = _writer(a)
+    net, meta = _writer(a, a.script)
     words = [write_word(net, meta["norm"], w, a.bias, seed)[0] for w in sheet_words(a.sessions) for seed in range(3)]
     before = [measure_word(w) for w in words]
     try:
@@ -512,10 +531,12 @@ def main():
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_speed)
     c = md.add_parser("sheet", help="write 20 new words 3 times each, for a check by eye")
+    c.add_argument("--script", choices=["roman", "devanagari"], default="roman")
     c.add_argument("--out", type=Path, default=MODEL / "sheet.png")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_sheet)
     c = md.add_parser("calibrate", help="match the model's letter size and slant to the notebook")
+    c.add_argument("--script", choices=["roman", "devanagari"], default="roman")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.add_argument("--stats", type=Path, default=ROOT / "data/notebook/stats.json")
     c.add_argument("--out", type=Path, default=MODEL / "calibration.json")
@@ -529,7 +550,7 @@ def main():
     c.add_argument("--no-strikes", action="store_true", help="write no strike-outs"); c.set_defaults(f=cmd_page)
     for c in (md.choices["sheet"], md.choices["calibrate"], sub.choices["write"], sub.choices["page"]):
         c.add_argument("--bias", type=float, default=1.0, help="higher is neater and less varied")
-        c.add_argument("--ckpt", type=Path, default=MODEL / "finetune.best.ckpt")
+        c.add_argument("--ckpt", type=Path, default=None, help="default: model A or model H, from the script")
     c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")
     c.add_argument("--port", type=int, default=8001); c.set_defaults(f=cmd_label)
     c.add_argument("--data", type=Path, default=NOTEBOOK)

@@ -38,3 +38,14 @@ def units(word: str) -> list[str]:
         else:
             out.append(cluster)
     return out
+
+
+def text_script(text: str) -> Script:
+    """The one script of the letters in the text. Digits, spaces and punctuation do not count (Hindi spec 6).
+
+    Text with no letters is Roman. Text with letters of two scripts is a ValueError.
+    """
+    found = {script_of(c) for c in text if not c.isdigit()} - {None}
+    if len(found) > 1:
+        raise ValueError(f"the text mixes scripts: {' and '.join(sorted(found, key=SCRIPTS.index))}")
+    return found.pop() if found else "roman"

@@ -28,3 +28,19 @@ def test_zwnj_after_virama_blocks_merge():
 def test_script_of():
     assert script_of("a") == "roman" and script_of("क") == "devanagari"
     assert script_of("ಕ") == "kannada" and script_of(",") is None
+
+
+import pytest  # noqa: E402
+
+from hw.units import text_script  # noqa: E402
+
+
+@pytest.mark.parametrize("text,script", [("कक्षा 5 में", "devanagari"), ("कक्षा ५", "devanagari"),
+                                         ("hello", "roman"), ("123 ...", "roman"), ("।", "devanagari")])
+def test_text_script(text, script):
+    assert text_script(text) == script
+
+
+def test_text_script_mixed():
+    with pytest.raises(ValueError, match="mixes scripts"):
+        text_script("नमस्ते hello")
