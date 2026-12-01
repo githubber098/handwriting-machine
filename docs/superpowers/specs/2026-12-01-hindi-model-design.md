@@ -1,0 +1,88 @@
+# Hindi handwriting (model H): design
+
+Status: approved by the owner in chat, 2026-12-01. Builder check done; the owner answered its questions.
+
+This document adds the owner's Hindi hand to the project. It builds on the main spec, `2026-11-20-handwriting-model-design.md`. Everything in the main spec applies to Hindi unless this document changes it.
+
+## 1. Intent
+
+The owner writes whole pages of Hindi, in Devanagari, in the same notebook as the English pages. The Hindi pages are school notes, everyday writing, letters and sometimes stories. The owner writes Hindi only in Devanagari, and Hindi and English never share a page.
+
+The goal is the same as for English. A tester sees a real Hindi page and a machine Hindi page, and cannot tell which one is real. The writing machine writes the Hindi pages with the same pen in the same notebook.
+
+## 2. Goals, non-goals, anti-goals
+
+### Goals
+- `hw page` writes a full Hindi page on ruled paper that matches the owner's notebook Hindi: letter shapes, size, slant, the headline (शिरोरेखा), word gaps, line placement and strike-outs.
+- The blind test (main spec, section 7) passes for Hindi pages: the pick rate is near 50%.
+- **The testers read Hindi (owner, 2026-12-01).** So the spelling must be correct: no missing or extra matra, no matra on the wrong letter, no broken joined letter (conjunct).
+- The English output does not change.
+
+### Non-goals
+- Other languages in Devanagari (Marathi, Sanskrit, Nepali). Their prompts and letters are not in scope.
+- Hindi and English on the same page or in the same line.
+- Kannada. It stays as the main spec says, for later.
+
+### Anti-goals
+- **Not for homework**, or any work submitted as handwritten. The main spec's agreement applies to Hindi without change. The owner's school notes are only a guide to how the owner writes.
+- English output that gets worse because of the Hindi work.
+
+## 3. Decided by the owner
+
+- **A separate model for Hindi (model H).** Model A stays as it is. The owner's reason: one model for both scripts can get too big or get worse.
+- The Hindi text the model must write well: school notes, everyday writing, letters, stories.
+- The same goal and the same blind test as for English.
+
+## 4. Model H
+
+- Model H has the same design as model A (`hw/model/net.py`, the attention LSTM with a mixture output).
+- Its letter list (`VOCAB`) is Devanagari: the letters, matras, virama, anusvara, chandrabindu, visarga, nukta forms, the digits ०-९ and 0-9, and the punctuation that Hindi text uses (। , ? ! - and the space). The builder makes the exact list from the corpus.
+- The text goes to the model as Unicode code points in their stored order, not as aksharas. The model learns the order on paper. For example, the ि matra is stored after its consonant but is written before it.
+- **Builder's call (check this):** model H starts from model A's fine-tuned weights for everything except the letter part (the character embedding and the attention input), which starts new. Reason: there is no free public Hindi pen dataset like BRUSH, so the pen motion that model A learned lets fewer Hindi samples go further. If the builder finds a free-licence online Devanagari dataset, pretrain on it first.
+- **Spelling check (needed because the testers read Hindi):** after model H writes a word, the software checks that each code point got its turn. The model's attention must pass every character in order, with no skip and no repeat. A word that fails is written again with a new seed, a few times at most, and the last failure is reported. The builder may add other checks, and tests them on real Hindi samples.
+- Model H has its own checkpoint, calibration and notebook statistics. Model A files are not changed.
+- `hw write` and `hw page` select model A or model H from the script of the text (`hw/units.py`, `script_of`). Text with both scripts is an error with a clear message.
+
+## 5. Data
+
+### 5.1 iPad samples
+- The owner writes Hindi prompts on the iPad with the existing collector and `hw serve`. This works now for Devanagari.
+- Target: about 1,000 Hindi samples, the same as for English. The coverage report (`hw coverage`) shows when aksharas, common pairs and common triplets reach N instances.
+- **Builder's call (check this):** add public-domain Hindi stories and letters (for example Premchand, on Hindi Wikisource) to `data/corpus/devanagari.txt`. The present corpus is Hindi Wikipedia, which is formal and full of names. The stories and letters make the prompts sound like the owner's everyday Hindi.
+
+### 5.2 Notebook pages
+- The owner scans and labels **more than 6** Hindi notebook pages (owner, 2026-12-01) with the existing labeler (`hw notebook import --script devanagari`). More pages give a better strike-out rate: the 6 English pages gave only 17 strike-outs.
+- `load_style` and `data/notebook/stats.json` read only `roman` now. They must read the statistics for the script of the text. Until the Hindi pages are labeled, Hindi uses the English values.
+- The page statistics then give the Hindi letter size, slant, thickness, word gaps, line placement, drift and strike-out rate.
+- The x-height measure must work for Devanagari: the body of the letters hangs under the headline, and matras go above the headline and below the baseline. The builder checks `hw/notebook/measure.py` on real Hindi pages and adapts it if needed.
+
+## 6. Page output
+
+- Page layout, neat mode and notebook adaptation work as in the main spec (6.3 to 6.5), with the Hindi statistics.
+- **Strike-outs, builder's call (check this):** the wrong word comes from the mistakes Hindi writers make: a short or long matra swap (ि/ी, ु/ू), a missing or extra anusvara or chandrabindu, or a near word. The rate comes from the Hindi notebook pages.
+- **Strike-out rules, builder's call (check this):** the English rules in `hw/model/strike.py` (owner, 2026-11-26) also apply to Hindi: at least 2 strike-outs on each page, the same three kinds, and no z cut on long words (more than 6 aksharas for Hindi). Until the Hindi pages give their own counts, the English values are used.
+- **Digits, builder's call:** the model choice ignores digits, because `script_of` counts 0-9 as Roman. A Hindi text with 0-9 goes to model H.
+- Piece-joining (model B) is not used for Hindi in this version. The main spec's roll-out order stands: model H first, then a blind test of the hybrid.
+
+## 7. Writing machine
+
+No change. The machine follows pen paths and does not know the script. The webcam line and margin check works the same for Hindi pages.
+
+## 8. Success measures
+
+- Coverage report for Devanagari reaches N for aksharas, common pairs and common triplets.
+- The Hindi page statistics of generated pages fall within the notebook distributions.
+- The Hindi blind test is near 50%.
+- The English tests and the English output do not change: for the same text and seed, `hw page` makes the same English page before and after the Hindi work (a saved reference page is the test). Any change to `hw/notebook/measure.py` applies only to Devanagari.
+
+## 9. Left to the builder
+
+- The exact Devanagari `VOCAB`, and how to handle a character that is not in it.
+- How much of model A to reuse, and the fine-tune steps for model H.
+- The Wikisource texts to add and how to clean them.
+- The value N for Hindi coverage.
+
+## 10. Open
+
+- After the first blind test: is model H with no Hindi pretraining good enough, or does it need more Hindi samples?
+- Later: test piece-joining (model B) on frequent akshara pairs.
