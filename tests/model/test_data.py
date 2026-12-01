@@ -4,14 +4,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from hw.model.data import Item, VocabError, encode, owner_items, split
+from hw.model.data import DEVA_VOCAB, VOCAB, VOCABS, Item, VocabError, encode, owner_items, split
+from hw.units import script_of
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def _sample(pid, text, kind, strokes):
+def _sample(pid, text, kind, strokes, script="roman"):
     pts = [[{"x": x, "y": y, "t": i, "p": 0.5} for i, (x, y) in enumerate(s)] for s in strokes]
-    return {"prompt_id": pid, "text": text, "script": "roman", "kind": kind, "strokes": pts,
+    return {"prompt_id": pid, "text": text, "script": script, "kind": kind, "strokes": pts,
             "canvas": {"w": 800, "h": 700}, "line_pitch": 60, "lines_y": [60, 120, 180]}
 
 
@@ -47,3 +48,34 @@ def test_all_owner_texts_encode():
         pytest.skip("no owner sessions on this machine")
     for i in owner_items(folder):
         encode(i.text)
+
+
+def test_devanagari_encode():
+    ids = encode("किताब।", "devanagari")
+    assert len(ids) == 6 and ids.min() >= 1
+
+
+def test_devanagari_rejects_other_letters():
+    with pytest.raises(VocabError, match="ؤ"):
+        encode("कؤ", "devanagari")
+
+
+def test_roman_vocab_unchanged():
+    assert VOCABS["roman"] is VOCAB
+    assert encode("ab").tolist() == [VOCAB.index("a") + 1, VOCAB.index("b") + 1]
+
+
+def test_owner_items_by_script(tmp_path):
+    samples = [_sample("w1", "home", "word", [[(10, 30), (40, 30)]]),
+               _sample("h1", "घर", "word", [[(10, 30), (40, 30)]], "devanagari")]
+    (tmp_path / "hw-session-ab.json").write_text(json.dumps({"version": 1, "session_id": "ab", "samples": samples}))
+    assert [i.text for i in owner_items(tmp_path, "devanagari")] == ["घर"]
+    assert [i.text for i in owner_items(tmp_path)] == ["home"]
+
+
+def test_corpus_letters_are_in_vocab():
+    f = ROOT / "data/corpus/devanagari.txt"
+    if not f.exists():
+        pytest.skip("no Hindi corpus on this machine")
+    chars = [c for c in f.read_text(encoding="utf-8") if script_of(c) == "devanagari"]
+    assert sum(c in DEVA_VOCAB for c in chars) / len(chars) > 0.999
