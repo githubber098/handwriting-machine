@@ -303,22 +303,43 @@ def cmd_model_prep_brush(a):
 MIN_HINDI = 50  # fewer samples cannot make a train and a validation set worth a run
 
 
+def cmd_model_prep_cpar(a):
+    from hw.model.cpar import owner_scale, prep
+    from hw.model.data import owner_items
+    if not a.src.exists():
+        sys.exit(f"Error: {a.src} is missing. Unpack Devnagari_Character_*.rar from CPAR-2012 (figshare) there first.")
+    items = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
+    if len(items) < MIN_HINDI:
+        sys.exit(f"Error: {len(items)} Hindi samples. The traced letters take their size from yours: write more first.")
+    height, step = owner_scale(items)
+    print(prep(a.src, MODEL / "cpar.npz", height, step))
+
+
 def cmd_model_train(a):
     from dataclasses import replace
     from hw.model import train
     cfg = train.PRETRAIN if a.stage == "pretrain" else train.FINETUNE
+    if a.script == "devanagari" and a.stage == "pretrain":
+        cfg = train.CPAR
     if a.steps:
         cfg = replace(cfg, steps=a.steps)
     if a.script == "devanagari":
-        if a.stage != "finetune":
-            sys.exit("Error: model H has no pretrain stage; it starts from model A.")
-        from hw.model.data import owner_items
-        items = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
-        if len(items) < MIN_HINDI:
-            sys.exit(f"Error: {len(items)} Hindi samples. Write more on the iPad first (hw serve).")
-        init, ckpt = MODEL / "finetune.best.ckpt", MODEL / "devanagari.ckpt"
+        if a.stage == "pretrain":  # model A, then traced CPAR-2012 letters (CC BY 4.0), then the owner's samples
+            from hw.model.brush import items as npz_items
+            if not (MODEL / "cpar.npz").exists():
+                sys.exit("Error: data/model/cpar.npz is missing. Run: uv run python -m hw model prep-cpar")
+            items, ckpt = npz_items(MODEL / "cpar.npz"), MODEL / "devanagari-cpar.ckpt"
+        else:
+            from hw.model.data import owner_items
+            items = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
+            if len(items) < MIN_HINDI:
+                sys.exit(f"Error: {len(items)} Hindi samples. Write more on the iPad first (hw serve).")
+            ckpt = MODEL / "devanagari.ckpt"
+        init = MODEL / "finetune.best.ckpt"
         if not init.exists():
             sys.exit("Error: data/model/finetune.best.ckpt is missing. Model H starts from model A: train it first.")
+        if a.stage == "finetune" and (MODEL / "devanagari-cpar.best.ckpt").exists():
+            init = MODEL / "devanagari-cpar.best.ckpt"  # validation 0.39 against 0.92 from model A (2026-12-02)
     else:
         items = _model_items(a.stage, a.sessions)
         init, ckpt = None, MODEL / f"{a.stage}.ckpt"
@@ -588,8 +609,12 @@ def main():
                    help="cpu: the Apple GPU (mps) runs out of memory on an 8 GB Mac")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.add_argument("--script", choices=["roman", "devanagari"], default="roman",
-                   help="devanagari trains model H from model A")
+                   help="devanagari: pretrain = model A on traced CPAR letters, finetune = on your samples")
     c.set_defaults(f=cmd_model_train)
+    c = md.add_parser("prep-cpar", help="trace the CPAR-2012 Devanagari scans into pretraining items for model H")
+    c.add_argument("--src", type=Path, default=ROOT / "data/cpar/test/Character_test")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.set_defaults(f=cmd_model_prep_cpar)
     c = md.add_parser("prep-brush", help="turn the BRUSH zip into pretraining items")
     c.add_argument("--src", type=Path, default=ROOT / "data/brush/brush.zip")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")

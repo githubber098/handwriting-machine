@@ -210,12 +210,29 @@ def test_many_short_lines_stop_first(monkeypatch, tmp_path):
         m.main()
 
 
-def test_model_h_has_no_pretrain(monkeypatch):
+def test_model_h_pretrain_needs_the_cpar_file(monkeypatch, tmp_path):
     import pytest
     import hw.__main__ as m
+    monkeypatch.setattr(m, "MODEL", tmp_path)
     monkeypatch.setattr(sys, "argv", ["hw", "model", "train", "--stage", "pretrain", "--script", "devanagari"])
-    with pytest.raises(SystemExit, match="model H has no pretrain stage"):
+    with pytest.raises(SystemExit, match="cpar.npz is missing. Run: uv run python -m hw model prep-cpar"):
         m.main()
+
+
+def test_model_h_finetune_starts_from_the_cpar_stage(monkeypatch, tmp_path):
+    import hw.__main__ as m
+    import hw.model.data as data
+    import hw.model.train as train
+    for name in ("finetune.best.ckpt", "devanagari-cpar.best.ckpt"):
+        (tmp_path / name).write_bytes(b"")
+    got = {}
+    monkeypatch.setattr(m, "MODEL", tmp_path)
+    monkeypatch.setattr(data, "owner_items", lambda *a: [object()] * 60)
+    monkeypatch.setattr(train, "run", lambda items, ckpt, cfg, device, init, script:
+                        got.update(init=init, ckpt=ckpt) or {"step": 1, "best_val_loss": 0.0})
+    monkeypatch.setattr(sys, "argv", ["hw", "model", "train", "--stage", "finetune", "--script", "devanagari"])
+    m.main()
+    assert got == {"init": tmp_path / "devanagari-cpar.best.ckpt", "ckpt": tmp_path / "devanagari.ckpt"}
 
 
 def test_model_h_needs_samples(monkeypatch, tmp_path):

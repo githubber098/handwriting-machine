@@ -29,6 +29,7 @@ class Config:
 
 
 PRETRAIN = Config(lr=1e-3, batch=32, steps=20_000, val_every=500, save_every=200, patience=None, val_share=0.05)
+CPAR = Config(lr=5e-4, batch=32, steps=4000, val_every=250, save_every=250, patience=6, val_share=0.05)
 FINETUNE = Config(lr=1e-4, batch=16, steps=3_000, val_every=50, save_every=50, patience=10)
 
 
