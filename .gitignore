@@ -10,3 +10,8 @@ data/iam/
 data/model/
 data/brush/
 hardware/out/
+
+# Private: owner samples, notebook photos, models, BRUSH (non-commercial) and CPAR data
+data/
+.DS_Store
+word.png
