@@ -7,6 +7,8 @@ from pathlib import Path
 import cv2
 
 from hw.notebook.ink import ink_mask, propose_words
+from hw.notebook.ocr import OcrError, read_words
+from hw.notebook.ocr_boxes import words_from_tokens
 from hw.notebook.page import PageError, find_ruled_lines, flatten, has_color, load_pages
 from hw.units import SCRIPTS
 
@@ -90,8 +92,17 @@ def _import_one(name: str, img, out: Path, script: str) -> str | None:
     except PageError as e:  # one bad page; the other pages continue
         print(f"Skipped: {e}")
         return None
-    words = [{**asdict(b), "strike": None} for b in propose_words(ink_mask(img, r), r)]
-    cv2.imwrite(str(out / "pages" / f"{name}.png"), img)
+    png = out / "pages" / f"{name}.png"
+    cv2.imwrite(str(png), img)
+    ink = ink_mask(img, r)
+    words = None
+    if script == "devanagari":  # the gap rule cannot split Hindi words, so the OCR words set the boxes
+        try:
+            words = words_from_tokens(ink, read_words(png, "hi-IN"), r.pitch, r.ys)
+        except OcrError as e:
+            print(f"{name}: no OCR ({e}). The word boxes come from the gaps; check them.")
+    if words is None:
+        words = [{**asdict(b), "strike": None} for b in propose_words(ink, r)]
     label = {"version": 1, "page": f"{name}.png", "script": script, "checked": False,
              "pitch": r.pitch, "ruled_ys": r.ys, "x0": r.x0, "x1": r.x1, "words": words}
     label_path.write_text(json.dumps(label, indent=1), encoding="utf-8")

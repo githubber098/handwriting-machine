@@ -65,6 +65,8 @@ uv run python -m hw notebook import
 
 Use `--script devanagari` or `--script kannada` for pages in those scripts. The command never changes a page that it imported before.
 
+For `--script devanagari`, Apple Vision OCR (built into macOS, free) finds the words and puts its text in each box. Check the texts on the **Review words** page of the labeler. The first run compiles a small Swift tool, which takes about a minute. Without OCR, the boxes come from the gaps between words, and many Hindi boxes then hold two words.
+
 ## Correct the word boxes
 
 1. Run this command, then open `http://127.0.0.1:8001` in a browser on the Mac:

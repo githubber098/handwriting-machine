@@ -78,3 +78,31 @@ def test_word_text_must_be_text(tmp_path):
     label["words"][0]["text"] = 5
     with pytest.raises(LabelError, match="word 0: text"):
         check_label(label, "p.json")
+
+
+def test_hindi_import_uses_the_ocr_words(tmp_path, monkeypatch):
+    import hw.notebook.labels as labels
+    seen = {}
+
+    def fake_ocr(png, lang):
+        seen["lang"], seen["png"] = lang, png.exists()
+        return [{"text": "राम", "box": [80, 0, 600, 2000]}]  # one word over all the ink
+    monkeypatch.setattr(labels, "read_words", fake_ocr)
+    out = tmp_path / "nb"
+    import_pages(_inbox(tmp_path, x=_page4()), out, "devanagari")
+    words = load_label(out / "labels" / "x.json")["words"]
+    assert seen == {"lang": "hi-IN", "png": True}  # OCR reads the saved, flattened page
+    assert [w["text"] for w in words] == ["राम"]
+
+
+def test_hindi_import_falls_back_to_the_gap_rule_without_ocr(tmp_path, monkeypatch, capsys):
+    import hw.notebook.labels as labels
+    from hw.notebook.ocr import OcrError
+
+    def no_ocr(png, lang):
+        raise OcrError("swiftc not found")
+    monkeypatch.setattr(labels, "read_words", no_ocr)
+    out = tmp_path / "nb"
+    import_pages(_inbox(tmp_path, x=_page4()), out, "devanagari")
+    assert len(load_label(out / "labels" / "x.json")["words"]) == 4
+    assert "swiftc not found" in capsys.readouterr().out
