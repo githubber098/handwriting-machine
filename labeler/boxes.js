@@ -76,3 +76,9 @@ export function nextInReading(words, i) {
   });
   return best;
 }
+
+// Box indexes in reading order: by the ruled line nearest each box bottom, then left to right.
+export function readingOrder(words, ruledYs) {
+  const line = (b) => ruledYs.reduce((best, y, k) => (Math.abs(y - bottom(b)) < Math.abs(ruledYs[best] - bottom(b)) ? k : best), 0);
+  return words.map((b, i) => [line(b), b.x, i]).sort((p, q) => p[0] - q[0] || p[1] - q[1]).map((t) => t[2]);
+}

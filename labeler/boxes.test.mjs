@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert";
-import { hit, merge, split, remove, add, setStrike, nextOnLine, nextInReading } from "./boxes.js";
+import { hit, merge, split, remove, add, setStrike, nextOnLine, nextInReading, readingOrder } from "./boxes.js";
 
 const A = { x: 0, y: 0, w: 10, h: 10, strike: null };
 const B = { x: 20, y: 2, w: 10, h: 10, strike: "single" };
@@ -48,4 +48,9 @@ test("nextInReading goes right, then to the start of the next line", () => {
   assert.equal(nextInReading([A, B, C], 0), 1);
   assert.equal(nextInReading([A, B, C], 1), 2);
   assert.equal(nextInReading([A, B, C], 2), -1);
+});
+
+test("readingOrder sorts by ruled line, then left to right", () => {
+  const w = [{ x: 50, y: 40, w: 10, h: 18 }, { x: 5, y: 42, w: 10, h: 16 }, { x: 0, y: 2, w: 10, h: 17 }];
+  assert.deepEqual(readingOrder(w, [20, 60]), [2, 1, 0]);
 });
