@@ -22,15 +22,27 @@ function tile(i) {
     div.className = "tile" + (input.value.trim() ? "" : " skip");
     dirty = true; note("Not saved.");
   };
+  const sure = () => {  // the text is right as it is
+    if (!label.words[i].unsure) return;
+    label.words[i] = { ...label.words[i] };
+    delete label.words[i].unsure;
+    div.classList.remove("unsure"); ok.remove();
+    dirty = true; note("Not saved.");
+  };
+  const ok = document.createElement("button");
+  ok.textContent = "Text is right"; ok.onclick = sure;
   input.onkeydown = (ev) => {
     if (ev.key !== "Enter") return;
+    sure();  // Enter means: checked, go on
     const all = [...document.querySelectorAll(".tile input")];
     const next = all[all.indexOf(input) + 1];
     if (next) { next.focus(); next.select(); }
   };
-  const num = document.createElement("small");
-  num.textContent = `#${i}`;
+  const num = document.createElement("a");  // opens this box on the Boxes page, in a new tab
+  num.href = `index.html?page=${encodeURIComponent($("page").value)}&box=${i}`;
+  num.target = "_blank"; num.textContent = `#${i} in Boxes`;
   div.append(c, input, num);
+  if (b.unsure) div.append(ok);
   return div;
 }
 
@@ -60,6 +72,15 @@ $("save").onclick = async () => {
 $("page").onchange = () => open($("page").value);
 $("onlyUnsure").onchange = render;
 window.addEventListener("beforeunload", (ev) => { if (dirty) ev.preventDefault(); });
+// The Boxes page may have saved this page in another tab: load it again, unless this tab has changes.
+window.addEventListener("focus", async () => {
+  if (!label || dirty) return;
+  const now = await (await fetch(`api/labels/${encodeURIComponent($("page").value)}`)).json();
+  if (JSON.stringify(now) === JSON.stringify(label)) return;
+  const y = window.scrollY;
+  label = now; render(); window.scrollTo(0, y);
+  note("Loaded the changes saved on the Boxes page.");
+});
 
 fetch("api/pages").then((r) => r.json()).then(async (pages) => {
   // Only pages that have word texts need a review.

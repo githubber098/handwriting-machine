@@ -18,7 +18,8 @@
   .tile.skip { opacity: 0.45; }
   .tile canvas { display: block; max-width: 100%; height: 64px; }
   .tile input { box-sizing: border-box; width: 100%; font: 20px -apple-system, system-ui, sans-serif; margin-top: 4px; padding: 4px 6px; border: 1px solid #ccc; border-radius: 6px; }
-  .tile small { color: var(--muted); }
+  .tile a { display: inline-block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+  .tile button { margin: 4px 0 0 8px; padding: 4px 10px; font-size: 13px; }
 </style>
 </head>
 <body>
@@ -29,7 +30,7 @@
     <a href="index.html">Boxes</a>
     <span id="note"></span>
   </div>
-  <div id="help">Each word is shown with its text. Fix a wrong text in place; Enter goes to the next word. Orange: I was unsure. Faded: not a word (empty text, training skips it). Clear a text to skip that box. Fix box shapes on the Boxes page.</div>
+  <div id="help">Each word is shown with its text. Fix a wrong text in place; Enter goes to the next word. Orange: I was unsure; press Text is right (or Enter) when the text is right. Faded: not a word (empty text, training skips it). Clear a text to skip that box. Fix box shapes on the Boxes page: the #number link opens that box there.</div>
   <div id="grid"></div>
   <script type="module" src="review.js"></script>
 </body>

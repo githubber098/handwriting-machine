@@ -117,12 +117,31 @@ function fillPages(current) {
 window.addEventListener("resize", draw);
 window.addEventListener("beforeunload", (ev) => { if (dirty) ev.preventDefault(); });
 
-fetch("api/pages").then((r) => r.json()).then((list) => {
+// A link from the review page (?page=page8&box=12) opens that page with that box selected.
+const want = new URLSearchParams(location.search);
+fetch("api/pages").then((r) => r.json()).then(async (list) => {
   pages = list;
   if (!pages.length) { note("No pages yet. Run: uv run python -m hw notebook import"); return; }
-  const first = pages.find((p) => !p.checked) || pages[0];
+  const first = pages.find((p) => p.name === want.get("page")) || pages.find((p) => !p.checked) || pages[0];
   fillPages(first.name);
-  open(first.name);
+  await open(first.name);
+  const box = Number(want.get("box"));
+  if (want.has("box") && label.words[box]) {
+    await new Promise((ok) => (img.complete && img.naturalWidth ? ok() : img.addEventListener("load", ok, { once: true })));
+    select(box);
+    const r = canvas.getBoundingClientRect(), b = label.words[box];
+    window.scrollTo(0, window.scrollY + r.top + b.y * scale() - window.innerHeight / 3);
+    note(`Box #${box} is selected.`);
+  }
+});
+
+// The review page may have saved this page in another tab: load it again, unless this tab has changes.
+window.addEventListener("focus", async () => {
+  if (!label || dirty) return;
+  const now = await (await fetch(`api/labels/${encodeURIComponent($("page").value)}`)).json();
+  if (JSON.stringify(now) === JSON.stringify(label)) return;
+  label = now; select(selected < label.words.length ? selected : -1);
+  note("Loaded the changes saved on the review page.");
 });
 
 // The text field edits the word text of the selected box.
