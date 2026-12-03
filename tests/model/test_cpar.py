@@ -62,3 +62,15 @@ def test_owner_scale_is_the_median_word_height_and_point_step():
     strokes = [np.array([[0, 0, 0], [0.04, 0.1, 0], [0.04, 0.1, 0], [0.04, 0.1, 1]])]
     h, step = owner_scale([Item("क", s, "k") for s in strokes])
     assert abs(step - np.hypot(0.04, 0.1)) < 1e-9 and h > 0
+
+
+def test_a_matra_above_the_headline_does_not_hide_it():
+    def draw(im):
+        im[40:44, 10:118] = True   # headline
+        im[40:110, 30:34] = True   # stem 1
+        im[40:110, 90:94] = True   # stem 2
+        im[8:40, 60:64] = True     # a matra stroke going up from the headline
+    strokes = trace(_img(draw))
+    head = strokes[-1]
+    assert np.ptp(head[:, 0]) > 80 and np.ptp(head[:, 1]) < 6
+    assert all(np.ptp(s[:, 0]) < 40 for s in strokes[:-1])  # the letters are apart once the headline is gone

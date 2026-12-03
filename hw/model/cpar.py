@@ -3,6 +3,7 @@
 CPAR-2012 (Kumar, figshare, doi:10.6084/m9.figshare.25835629) is CC BY 4.0. It stays in data/cpar/.
 The scans have no pen order, so the order is a guess: strokes go left to right, near-vertical strokes
 go top to bottom, and the headline comes last, as in the owner's samples (66 of 70 headlines last).
+The same tracer reads the owner's notebook words: removing the headline also separates the letters.
 """
 from pathlib import Path
 
@@ -103,16 +104,44 @@ def _orient(c: np.ndarray) -> np.ndarray:
     return c if d[0] >= 0 else c[::-1]
 
 
+HEAD_BAND = 4  # px: rows this near the headline row belong to the headline
+HEAD_GAP = 10  # px: a wider gap in the headline is a pen lift
+HEAD_BEND = 2.0  # px: most of a headline is this near a straight line
+
+
+def _headline(sk: np.ndarray) -> tuple[np.ndarray, list[np.ndarray]]:
+    """(skeleton without the headline, headline strokes left to right). The headline is the row in the
+    upper 60% of the ink with the most skeleton pixels, when it spans at least 35% of the ink width
+    and is nearly straight.
+    A matra above the headline does not hide it, and the letters under it come apart."""
+    ys, xs = np.nonzero(sk)
+    if not len(ys):
+        return sk, []
+    top, h, w = ys.min(), np.ptp(ys) or 1, np.ptp(xs) or 1
+    counts = np.convolve(sk.sum(1), np.ones(2 * HEAD_BAND + 1), "same")
+    upper = counts[top:top + int(0.6 * h) + 1]
+    row = top + int(np.argmax(upper))
+    band = np.zeros_like(sk)
+    band[max(row - HEAD_BAND, 0):row + HEAD_BAND + 1] = True
+    cols = np.flatnonzero((sk & band).any(0))
+    if len(cols) < 0.35 * w:
+        return sk, []
+    by, bx = np.nonzero(sk & band)
+    line = np.array([(x, np.median(by[bx == x])) for x in cols], float)
+    fit = np.polyval(np.polyfit(line[:, 0], line[:, 1], 1), line[:, 0])
+    if np.percentile(np.abs(line[:, 1] - fit), 75) > HEAD_BEND:  # the top of a loop; junctions bend a few columns
+        return sk, []
+    cuts = np.flatnonzero(np.diff(cols) > HEAD_GAP) + 1
+    return sk & ~band, [seg for seg in np.split(line, cuts) if np.ptp(seg[:, 0]) >= HEAD_GAP]
+
+
 def trace(ink: np.ndarray) -> list[np.ndarray]:
-    """Strokes (x, y) in pixels, in a guessed pen order. The headline is the last stroke."""
-    chains = _branches(thin(ink))
+    """Strokes (x, y) in pixels, in a guessed pen order: the letters left to right, then the headline."""
+    sk, head = _headline(thin(ink))
+    chains = _branches(sk)
     if not chains:
-        return []
-    allp = np.concatenate(chains)
-    top, h, w = allp[:, 1].min(), np.ptp(allp[:, 1]) or 1, np.ptp(allp[:, 0]) or 1
-    head = [c for c in chains if c[:, 1].mean() < top + 0.25 * h and np.ptp(c[:, 0]) > 2 * np.ptp(c[:, 1])
-            and np.ptp(c[:, 0]) > 0.15 * w]
-    rest = [c for c in chains if not any(c is k for k in head)]
+        return [_smooth(s) for s in head]
+    rest = chains
     strokes = []
     while rest:
         first = min(rest, key=lambda k: _orient(k)[0][0])  # the leftmost start next
@@ -134,10 +163,7 @@ def trace(ink: np.ndarray) -> list[np.ndarray]:
         strokes.append(np.concatenate(stroke))
     strokes = [s for s in strokes if np.hypot(*np.diff(s, axis=0).T).sum() >= MIN_STROKE] or strokes
     strokes.sort(key=lambda s: s[:, 0].min())
-    if head:
-        line = np.concatenate(head)
-        strokes.append(line[np.argsort(line[:, 0], kind="stable")])
-    return [_smooth(s) for s in strokes]
+    return [_smooth(s) for s in strokes + head]
 
 
 def _smooth(s: np.ndarray) -> np.ndarray:
