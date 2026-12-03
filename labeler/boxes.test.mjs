@@ -1,5 +1,5 @@
 import test from "node:test"; import assert from "node:assert";
-import { hit, merge, split, remove, add, setStrike, nextOnLine } from "./boxes.js";
+import { hit, merge, split, remove, add, setStrike, nextOnLine, nextInReading } from "./boxes.js";
 
 const A = { x: 0, y: 0, w: 10, h: 10, strike: null };
 const B = { x: 20, y: 2, w: 10, h: 10, strike: "single" };
@@ -34,4 +34,18 @@ test("add makes a positive box and remove takes it out", () => {
 test("nextOnLine finds the nearest box to the right on the same line", () => {
   assert.equal(nextOnLine([B, A, C], 1), 0);
   assert.equal(nextOnLine([A, B, C], 1), -1);
+});
+
+test("merge joins the texts and split gives the first word to the left box", () => {
+  const a = { ...A, text: "राम" }, b = { ...B, text: "के" };
+  assert.equal(merge([a, b], 0, 1)[0].text, "राम के");
+  const [l, r] = split([{ ...A, text: "राम के पास" }], 0, 4);
+  assert.equal(l.text, "राम"); assert.equal(r.text, "के पास");
+  assert.equal(split([{ ...A, text: "राम" }], 0, 4)[1].text, "");
+});
+
+test("nextInReading goes right, then to the start of the next line", () => {
+  assert.equal(nextInReading([A, B, C], 0), 1);
+  assert.equal(nextInReading([A, B, C], 1), 2);
+  assert.equal(nextInReading([A, B, C], 2), -1);
 });

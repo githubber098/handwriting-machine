@@ -12,6 +12,7 @@
   button.primary { background: var(--ink); color: #fff; }
   #help { color: var(--muted); margin: 4px 0 8px; }
   #note { color: var(--muted); min-height: 20px; }
+  #text { font: 20px -apple-system, system-ui, sans-serif; padding: 6px 10px; width: 16em; border: 1px solid #bbb; border-radius: 8px; }
   canvas { display: block; width: 100%; background: #fff; border: 1px solid #ccc; cursor: crosshair; }
 </style>
 </head>
@@ -22,11 +23,12 @@
       <option value="roman">Roman</option><option value="devanagari">Devanagari</option><option value="kannada">Kannada</option>
     </select>
     <label><input type="checkbox" id="checked"> Page checked</label>
+    <input id="text" lang="hi" aria-label="Word text" placeholder="Word text" disabled>
     <button id="save" class="primary">Save</button>
     <button id="next">Next page</button>
     <span id="note"></span>
   </div>
-  <div id="help">Click a box to select it. Drag on empty paper to add a box. Delete: remove. M: merge with the next box on the line. S, then click: split a box. 1: single strike-out. 2: double. 3: scribble. 0: no strike-out.</div>
+  <div id="help">Click a box to select it. Drag on empty paper to add a box. Delete: remove. M: merge with the next box on the line. S, then click: split a box. 1: single strike-out. 2: double. 3: scribble. 0: no strike-out. Type the word in the text field as it is written; Enter goes to the next word, Esc leaves the field.</div>
   <canvas id="pad"></canvas>
   <script type="module" src="app.js"></script>
 </body>

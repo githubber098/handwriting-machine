@@ -1,5 +1,5 @@
 // DOM part of the labeler. The box edits that tests cover are in boxes.js.
-import { hit, merge, split, remove, add, setStrike, nextOnLine } from "./boxes.js";
+import { hit, merge, split, remove, add, setStrike, nextOnLine, nextInReading } from "./boxes.js";
 
 const $ = (id) => document.getElementById(id);
 const canvas = $("pad"), ctx = canvas.getContext("2d");
@@ -18,12 +18,13 @@ function draw() {
   ctx.setTransform(dpr * s, 0, 0, dpr * s, 0, 0);
   ctx.drawImage(img, 0, 0);
   ctx.lineWidth = 2 / s;
-  ctx.font = `${12 / s}px sans-serif`;
+  ctx.font = `${15 / s}px sans-serif`;
   label.words.forEach((b, i) => {
     ctx.strokeStyle = b.strike ? "#d12" : "#1a8a3a";
     ctx.lineWidth = (i === selected ? 4 : 2) / s;
     ctx.strokeRect(b.x, b.y, b.w, b.h);
     if (b.strike) { ctx.fillStyle = "#d12"; ctx.fillText(b.strike, b.x, b.y - 3 / s); }
+    else if (b.text) { ctx.fillStyle = i === selected ? "#2a5bd7" : "#1a8a3a"; ctx.fillText(b.text, b.x, b.y - 3 / s); }
   });
   if (drag) { ctx.strokeStyle = "#2a5bd7"; ctx.lineWidth = 2 / s; ctx.strokeRect(drag.x, drag.y, drag.w, drag.h); }
 }
@@ -42,11 +43,11 @@ canvas.addEventListener("mousedown", (ev) => {
   const p = pos(ev), i = hit(label.words, p.x, p.y);
   if (splitMode) {
     splitMode = false;
-    if (i >= 0) { change(split(label.words, i, p.x)); selected = i; draw(); }
+    if (i >= 0) { change(split(label.words, i, p.x)); select(i); }
     return;
   }
-  if (i >= 0) { selected = i; draw(); return; }
-  selected = -1;
+  if (i >= 0) { select(i); return; }
+  select(-1);
   drag = { x: p.x, y: p.y, w: 0, h: 0 };
 });
 canvas.addEventListener("mousemove", (ev) => {
@@ -57,19 +58,19 @@ canvas.addEventListener("mousemove", (ev) => {
 window.addEventListener("mouseup", () => {
   if (!drag) return;
   const d = drag; drag = null;
-  if (Math.abs(d.w) > 5 && Math.abs(d.h) > 5) { change(add(label.words, d)); selected = label.words.length - 1; }
+  if (Math.abs(d.w) > 5 && Math.abs(d.h) > 5) { change(add(label.words, d)); select(label.words.length - 1); }
   draw();
 });
 
 window.addEventListener("keydown", (ev) => {
-  if (!label || ev.target.tagName === "SELECT") return;
+  if (!label || ev.target.tagName === "SELECT" || ev.target.tagName === "INPUT") return;
   const k = ev.key.toLowerCase();
   if (k === "s") { splitMode = true; note("Click a box where it must split."); return; }
   if (selected < 0) return;
-  if (k === "delete" || k === "backspace") { ev.preventDefault(); change(remove(label.words, selected)); selected = -1; draw(); }
+  if (k === "delete" || k === "backspace") { ev.preventDefault(); change(remove(label.words, selected)); select(-1); }
   else if (k === "m") {
     const j = nextOnLine(label.words, selected);
-    if (j >= 0) { change(merge(label.words, selected, j)); selected = Math.min(selected, j); draw(); }
+    if (j >= 0) { change(merge(label.words, selected, j)); select(Math.min(selected, j)); }
   } else if ({ 0: 1, 1: 1, 2: 1, 3: 1 }[k]) {
     change(setStrike(label.words, selected, [null, "single", "double", "scribble"][Number(k)]));
   }
@@ -93,7 +94,7 @@ $("save").onclick = save;
 async function open(name) {
   if (dirty && !confirm("This page has changes that are not saved. Leave it?")) { $("page").value = label.page.replace(/\.png$/, ""); return; }
   label = await (await fetch(`api/labels/${encodeURIComponent(name)}`)).json();
-  selected = -1; dirty = false; splitMode = false;
+  dirty = false; splitMode = false; select(-1);
   $("script").value = label.script;
   $("checked").checked = label.checked;
   $("page").value = name;
@@ -122,4 +123,24 @@ fetch("api/pages").then((r) => r.json()).then((list) => {
   const first = pages.find((p) => !p.checked) || pages[0];
   fillPages(first.name);
   open(first.name);
+});
+
+// The text field edits the word text of the selected box.
+const text = $("text");
+function select(i) {
+  selected = i;
+  text.disabled = i < 0;
+  text.value = i >= 0 ? label.words[i].text || "" : "";
+  if (i >= 0) { text.focus(); text.select(); }
+  draw();
+}
+text.addEventListener("input", () => {
+  if (selected < 0) return;
+  label.words = label.words.map((b, k) => (k === selected ? { ...b, text: text.value.trim() } : b));
+  dirty = true; note("Not saved."); draw();
+});
+text.addEventListener("keydown", (ev) => {
+  ev.stopPropagation();  // letters typed here are not box commands
+  if (ev.key === "Enter") { ev.preventDefault(); const j = nextInReading(label.words, selected); if (j >= 0) select(j); else note("Last word."); }
+  else if (ev.key === "Escape") text.blur();
 });

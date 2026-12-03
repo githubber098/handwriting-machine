@@ -67,3 +67,14 @@ def test_import_stops_a_grey_scan(tmp_path, capsys):
     grey = cv2.cvtColor(cv2.cvtColor(_page4(), cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR)
     assert import_pages(_inbox(tmp_path, g=grey), tmp_path / "nb", "roman") == []
     assert "Color" in capsys.readouterr().out
+
+
+def test_word_text_must_be_text(tmp_path):
+    import pytest
+    from hw.notebook.labels import LabelError, check_label
+    label = {"version": 1, "page": "p.png", "script": "devanagari", "checked": False, "pitch": 50.0,
+             "ruled_ys": [10.0], "x0": 0, "x1": 100, "words": [{"x": 1, "y": 1, "w": 5, "h": 5, "strike": None, "text": "राम"}]}
+    assert check_label(label, "p.json")["words"][0]["text"] == "राम"
+    label["words"][0]["text"] = 5
+    with pytest.raises(LabelError, match="word 0: text"):
+        check_label(label, "p.json")

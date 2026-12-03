@@ -18,6 +18,8 @@ export function merge(words, i, j) {
   const [a, b] = [words[i], words[j]];
   const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y);
   const box = { x, y, w: Math.max(right(a), right(b)) - x, h: Math.max(bottom(a), bottom(b)) - y, strike: a.strike };
+  const text = [a, b].sort((p, q) => p.x - q.x).map((w) => w.text || "").filter(Boolean).join(" ");
+  if (text) box.text = text;
   const out = words.filter((_, k) => k !== i && k !== j);
   out.splice(Math.min(i, j), 0, box);
   return out;
@@ -28,7 +30,11 @@ export function split(words, i, x) {
   x = Math.round(x);
   if (x <= b.x || x >= right(b)) return words;
   const out = [...words];
-  out.splice(i, 1, { ...b, w: x - b.x }, { ...b, x, w: right(b) - x });
+  // Two words in one box: the first word goes left, the rest right.
+  const [first, ...rest] = (b.text || "").split(" ");
+  const left = { ...b, w: x - b.x }, rgt = { ...b, x, w: right(b) - x };
+  if (b.text !== undefined) { left.text = first; rgt.text = rest.join(" "); }
+  out.splice(i, 1, left, rgt);
   return out;
 }
 
@@ -54,6 +60,19 @@ export function nextOnLine(words, i) {
   words.forEach((b, k) => {
     const sameLine = b.y < bottom(a) && bottom(b) > a.y;
     if (k !== i && sameLine && b.x > a.x && (best < 0 || b.x < words[best].x)) best = k;
+  });
+  return best;
+}
+
+// The next box in reading order: right on the same line, else the leftmost box of the next line. -1 at the end.
+export function nextInReading(words, i) {
+  const j = nextOnLine(words, i);
+  if (j >= 0) return j;
+  const a = words[i];
+  let best = -1;
+  words.forEach((b, k) => {
+    if (b.y >= bottom(a) - a.h / 2 && (best < 0 || b.y < words[best].y - words[best].h / 2
+        || (Math.abs(b.y - words[best].y) <= words[best].h / 2 && b.x < words[best].x))) best = k;
   });
   return best;
 }

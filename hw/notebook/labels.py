@@ -1,4 +1,4 @@
-"""Label files: the word boxes and strike-out tags of one notebook page (spec 4.2)."""
+"""Label files: the word boxes, strike-out tags and word texts of one notebook page (spec 4.2)."""
 import json
 import re
 from dataclasses import asdict
@@ -42,6 +42,8 @@ def check_label(data, name: str) -> dict:
             raise bad(f"word {i}: w and h must be more than 0")
         if w.get("strike") not in STRIKES:
             raise bad(f"word {i}: unknown strike {w.get('strike')!r} (use single, double or scribble)")
+        if not isinstance(w.get("text", ""), str):
+            raise bad(f"word {i}: text is not text")
     return data
 
 
