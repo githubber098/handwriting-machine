@@ -525,15 +525,26 @@ def cmd_model_sheet(a):
     from hw.model.write import sheet_words, write_line
     style = _style(a.script)
     net, meta = _writer(a, a.script)
-    tiles, limit = [], 0
+    imgs, limit = [], 0
     for word in sheet_words(a.sessions, a.script):
-        row = []
         for seed in range(3):
             words = write_line(net, meta["norm"], word, a.bias, seed, style)
             limit += words[0].hit_limit
             img = render(words, style, seed)
-            k = min(340 / img.shape[1], 110 / img.shape[0])
+            ys, xs = np.nonzero(img.min(2) < 200)  # crop to the ink, so the word fills the tile
+            if len(ys):
+                img = img[max(ys.min() - 8, 0):ys.max() + 8, max(xs.min() - 8, 0):xs.max() + 8]
+            imgs.append((word, img))
+    # One scale for every tile (0.7: a 156 px line gap becomes 110 px): a zoom per tile made short
+    # words look written with a thick pen. Only a word too big for the tile is made smaller.
+    fit = [min(340 / img.shape[1], 110 / img.shape[0]) for _, img in imgs]
+    common = 0.7
+    tiles = []
+    for i in range(0, len(imgs), 3):
+        row = []
+        for (word, img), f in zip(imgs[i:i + 3], fit[i:i + 3]):
             tile = np.full((140, 360, 3), 255, np.uint8)
+            k = min(common, f)
             small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
             tile[5:5 + small.shape[0], 10:10 + small.shape[1]] = small
             cv2.putText(tile, word, (10, 135), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (90, 90, 90), 1, cv2.LINE_AA)

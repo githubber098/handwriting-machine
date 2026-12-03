@@ -52,12 +52,12 @@ def test_sheet_words_are_not_owner_prompts(tmp_path):
     assert len(words) == 20 and SHEET_WORDS[0] not in words
 
 
-def test_default_pen_is_0_5_mm_on_a_7_5_mm_line_gap():
+def test_default_pen_is_0_3_mm_on_a_7_5_mm_line_gap():
     from hw.model.write import GAP_MM, PEN_MM
-    assert PEN_MM == 0.5
-    img = draw([np.array([[0, 0], [2, 0]], float)], pitch_px=156)  # one straight stroke
+    assert PEN_MM == 0.3
+    img = draw([np.array([[0, 0], [2, 0]], float)], pitch_px=312)  # one straight stroke; a thin pen needs enough pixels
     width_px = ((img[:, img.shape[1] // 2, 2] < 100)).sum()  # ink rows across the middle of the stroke
-    assert width_px / 156 * GAP_MM == pytest.approx(PEN_MM, rel=0.1)
+    assert width_px / 312 * GAP_MM == pytest.approx(PEN_MM, rel=0.1)
 
 
 

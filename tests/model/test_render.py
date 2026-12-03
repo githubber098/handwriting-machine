@@ -86,10 +86,10 @@ def test_style_drops_extreme_notebook_values(tmp_path):
 
 
 def test_pen_and_gaps_are_the_owners_choice(tmp_path):
-    # The owner compared options with a notebook line: a 0.385 mm pen on a 7.5 mm gap. Gaps were 60% of the
+    # The owner compared options with a notebook line: a 0.385 mm pen on a 7.5 mm gap, then 0.3 mm. Gaps were 60% of the
     # notebook gaps until 2026-11-27; the blind test showed the made lines too packed, so the owner chose full gaps.
     s = load_style(_stats(tmp_path), tmp_path / "none.json")
-    assert np.median(s.thickness) == pytest.approx(0.385 / 7.5)
+    assert np.median(s.thickness) == pytest.approx(0.3 / 7.5)
     assert s.gap == pytest.approx([0.8])
 
 

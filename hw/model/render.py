@@ -14,8 +14,8 @@ PAPER = 255
 LINE = (200, 200, 200)
 
 
-# The owner chose the pen by eye against a notebook line (2026-11-25): photo blur widens the measured strokes.
-PEN = 0.385 / 7.5  # pitch units: a 0.385 mm pen on the 7.5 mm line gap
+# The owner chose the pen by eye: 0.385 mm (2026-11-25), then thinner (2026-12-03). Photo blur widens measured strokes.
+PEN = 0.3 / 7.5  # pitch units: a 0.3 mm pen on the 7.5 mm line gap
 TRIM = (5, 95)  # percentiles: outside them are wrong word boxes (gaps of -3 or 16 line gaps, a word a line off)
 
 

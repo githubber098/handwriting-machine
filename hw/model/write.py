@@ -14,7 +14,7 @@ from hw.sessions import load_sessions
 
 MAX_POINTS_PER_CHAR = 60
 GAP_MM = 7.5  # the owner's notebook line gap
-PEN_MM = 0.5  # the owner chose this: a 0.6 mm pen looked heavy
+PEN_MM = 0.3  # the owner chose this: 0.6 and then 0.5 mm looked heavy
 SLANT_SD = 3.0  # degrees per word: the notebook slant spread is 4.8, model A's own is 3.7 (2026-11-27)
 NEXT_WORD_GAP = 0.3  # pitch units: wider than a gap between letters, about one space
 DOT = 0.02  # pitch units: the model's stray dots are 0-0.01, its short i-stems 0.03 or more
@@ -198,7 +198,7 @@ def draw(strokes: list[np.ndarray], pitch_px: int = 156, thick_px: int | None = 
 
     The default pen is PEN_MM wide on a GAP_MM line gap. Below about 10 px the pen width rounds badly.
     """
-    thick_px = thick_px or round(pitch_px * PEN_MM / GAP_MM)
+    thick_px = thick_px or max(1, round(pitch_px * PEN_MM / GAP_MM) - 1)  # cv2 draws about one pixel wider than asked
     pts = np.concatenate(strokes) * pitch_px
     pad = pitch_px
     x0, y0 = pts.min(0)
