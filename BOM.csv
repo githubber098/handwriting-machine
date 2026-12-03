@@ -1,0 +1,30 @@
+Name,Quantity,Unit price,Link,Store,Notes
+"Smooth rod, 8 mm x 500 mm",2,273,https://robocraze.com/products/500mm-smooth-rod,Robocraze,X axis
+"Smooth rod, 8 mm x 400 mm",2,175,https://robocraze.com/products/400mm-stainless-steel-rod,Robocraze,Y axis
+LM8UU linear bearing,8,49,https://robocraze.com/products/lm8uu-8-mm-linear-motion-bearing-for-3d-printer,Robocraze,
+"NEMA 17 stepper motor, 17HS4401S",2,523,https://robocraze.com/products/17hs4401s-nema-17-stepper-motor,Robocraze,
+"GT2 20T pulley, 5 mm bore",1,45,https://robocraze.com/products/gt2-6mm-belt-width-20-teeth-5mm-bore-timing-pulley,Robocraze,Second motor
+"Smooth rod, 6 mm x 300 mm",1,145,https://robocraze.com/products/6mm-smooth-rod-300mm-stainless-steel-linear-shaft,Robocraze,Cut 2 pen guides of 50 mm
+A4988 stepper driver with heat sink,2,96,https://robocraze.com/products/a4988-stepper-motor-driver,Robocraze,
+12 V 5 A power adapter,1,429,https://robocraze.com/products/kento-g-12v-power-adapter-5a-60w-with-5-5mm-dc-plug-standard-,Robocraze,
+DC female jack to screw terminal,1,19,https://robocraze.com/products/dc-power-female-plug-jack-adapter-connector,Robocraze,
+XL4015 5 A buck converter,1,91,https://robocraze.com/products/xl4015-dc-dc-step-down-adjustable-power-supply-module,Robocraze,Set to 5 V for the servos
+"USB hub, 4 x USB 2.0",1,238,https://robocraze.com/products/smartelex-usb-hub-with-4x-usb-2-0-ports,Robocraze,Webcam and Uno R3
+"Jumper wires, male to male, 40 pieces",1,54,https://robocraze.com/products/m2m-jumper-wires-20cm-40pcs,Robocraze,
+"Mini breadboard, 170 points",1,19,https://robocraze.com/products/mini-breadboard,Robocraze,5 V servo power rail
+MG90S metal gear servo,1,136,https://robocraze.com/products/mg90s-servo-motor,Robocraze,Page lifter
+"MG996R metal gear servo, 180 degrees",1,314,https://robocraze.com/products/mg996r-servo-motor,Robocraze,Page arm
+"GT2 6 mm belt, 5 m in one piece, with one 20T pulley",1,682,https://robu.in/product-category/timing-belt-and-pulley/,Robu,
+CNC shield V3,1,109,https://robu.in/product/cnc-shield-v3-engraving-machine-3d-printer-a4988-drv8825-driver-expansion-board/,Robu,On the Uno R3
+"20 x 20 aluminium extrusion, 750 mm",1,379,https://robu.in/product-category/aluminum-extrusion-profile/,Robu,Cut a 430 mm mast and a 265 mm arm
+"M3 x 10 mm bolt set, 25",1,78,https://robu.in/product/easymech-m3-x-10mm-chhd-bolt-nut-and-washer-set-25-pcs/,Robu,
+"M3 x 25 mm bolt and nut set, 20",1,78,https://robu.in/product/easymech-m3-x-25mm-chhd-bolt-nut-and-washer-set-20pcs/,Robu,
+"M3 x 40 mm bolt set, 15",1,78,https://robu.in/product/easymech-m3-x-40mm-chhd-bolt-nut-and-washer-set-15pcs/,Robu,Stacked idlers
+"M4 x 20 mm bolt and nut set, 20",1,49,https://robu.in/product/easymech-m4-x-20mm-chhd-bolt-nut-and-washer-set-20pcs/,Robu,Base board holes
+"GT2 20T toothed idler, 3 mm bore",8,72.13,https://roboticsdna.in/product/20teeth-perlin-pulley-gt2-with-teeth-3mm-bore-for-belt-6mm-idler-wheel/,RoboticsDNA,
+SG90 servo,4,98.09,https://roboticsdna.in/product/servo-motor-sg-90/,RoboticsDNA,"Pen lift, rub pad, 2 clamps"
+USB-C OTG cable,1,142.21,https://roboticsdna.in/product/usb-type-c-otg-cable/,RoboticsDNA,Hub to Uno Q
+"Servo extension, 100 cm",5,73.16,https://zbotic.in/product/jr-male-to-futaba-female-servo-extension-wire-100cm/,Zbotic,
+"MDF base board, 12 mm, cut to 600 x 580 mm",1,146,https://www.particleboard.co.in/mdf-boards.html,Local timber shop,3.75 sq ft at 39 per sq ft
+"3D printed parts (35 parts, PLA+, from hardware/out/writing_machine_print.zip)",1,2281.50,https://3deality.com,3Deality,Quote with GST
+3D print delivery,1,175,https://3deality.com,3Deality,
