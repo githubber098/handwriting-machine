@@ -5,6 +5,7 @@ import http.server
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.parse
@@ -315,11 +316,26 @@ def cmd_model_prep_cpar(a):
     print(prep(a.src, MODEL / "cpar.npz", height, step))
 
 
+def cmd_model_prep_fonts(a):
+    from hw.model.cpar import owner_scale
+    from hw.model.data import owner_items
+    from hw.model.fontwords import prep
+    fonts = sorted(a.fonts.glob("*.ttf"))
+    if not fonts or not shutil.which("hb-view"):
+        sys.exit(f"Error: put Devanagari .ttf fonts in {a.fonts} (for example Kalam from Google Fonts), "
+                 "and install hb-view: brew install harfbuzz")
+    items = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
+    if len(items) < MIN_HINDI:
+        sys.exit(f"Error: {len(items)} Hindi samples. The traced words take their size from yours: write more first.")
+    text = "\n".join(f.read_text(encoding="utf-8") for f in sorted(a.corpus.glob("devanagari*.txt")))
+    print(prep(text, fonts, MODEL / "fontwords.npz", *owner_scale(items), n=a.words))
+
+
 def cmd_model_train(a):
     from dataclasses import replace
     from hw.model import train
     cfg = train.PRETRAIN if a.stage == "pretrain" else train.FINETUNE
-    if a.script == "devanagari" and a.stage == "pretrain":
+    if a.script == "devanagari" and a.stage in ("pretrain", "fonts"):
         cfg = train.CPAR
     if a.steps:
         cfg = replace(cfg, steps=a.steps)
@@ -329,6 +345,11 @@ def cmd_model_train(a):
             if not (MODEL / "cpar.npz").exists():
                 sys.exit("Error: data/model/cpar.npz is missing. Run: uv run python -m hw model prep-cpar")
             items, ckpt = npz_items(MODEL / "cpar.npz"), MODEL / "devanagari-cpar.ckpt"
+        elif a.stage == "fonts":  # then traced font words: no unfinished words on the sheet (2026-12-05)
+            from hw.model.brush import items as npz_items
+            if not (MODEL / "fontwords.npz").exists():
+                sys.exit("Error: data/model/fontwords.npz is missing. Run: uv run python -m hw model prep-fonts")
+            items, ckpt = npz_items(MODEL / "fontwords.npz"), MODEL / "devanagari-fonts.ckpt"
         else:
             from hw.model.data import owner_items
             items = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
@@ -340,7 +361,15 @@ def cmd_model_train(a):
             sys.exit("Error: data/model/finetune.best.ckpt is missing. Model H starts from model A: train it first.")
         if a.stage == "finetune" and (MODEL / "devanagari-cpar.best.ckpt").exists():
             init = MODEL / "devanagari-cpar.best.ckpt"  # validation 0.39 against 0.92 from model A (2026-12-02)
+        if a.stage == "finetune" and (MODEL / "devanagari-fonts.best.ckpt").exists():
+            init = MODEL / "devanagari-fonts.best.ckpt"
+        if a.stage == "fonts":
+            init = MODEL / "devanagari-cpar.best.ckpt"
+            if not init.exists():
+                sys.exit("Error: data/model/devanagari-cpar.best.ckpt is missing. Run the devanagari pretrain stage first.")
     else:
+        if a.stage == "fonts":
+            sys.exit("Error: the fonts stage is only for --script devanagari.")
         items = _model_items(a.stage, a.sessions)
         init, ckpt = None, MODEL / f"{a.stage}.ckpt"
         if a.stage == "finetune":
@@ -614,18 +643,25 @@ def main():
     c.set_defaults(f=cmd_notebook_stats)
     md = sub.add_parser("model").add_subparsers(dest="mcmd", required=True)
     c = md.add_parser("train", help="train model A; run the same command again to continue after a stop")
-    c.add_argument("--stage", choices=["pretrain", "finetune"], required=True)
+    c.add_argument("--stage", choices=["pretrain", "fonts", "finetune"], required=True)
     c.add_argument("--steps", type=int, help="stop at this step (default: the stage's value)")
     c.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="cpu",
                    help="cpu: the Apple GPU (mps) runs out of memory on an 8 GB Mac")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.add_argument("--script", choices=["roman", "devanagari"], default="roman",
-                   help="devanagari: pretrain = model A on traced CPAR letters, finetune = on your samples")
+                   help="devanagari: pretrain = model A on traced CPAR letters, fonts = then on traced font words, "
+                        "finetune = on your samples")
     c.set_defaults(f=cmd_model_train)
     c = md.add_parser("prep-cpar", help="trace the CPAR-2012 Devanagari scans into pretraining items for model H")
     c.add_argument("--src", type=Path, default=ROOT / "data/cpar/test/Character_test")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_prep_cpar)
+    c = md.add_parser("prep-fonts", help="trace common Hindi words in handwriting-style fonts for model H")
+    c.add_argument("--fonts", type=Path, default=ROOT / "data/fonts")
+    c.add_argument("--corpus", type=Path, default=ROOT / "data/corpus")
+    c.add_argument("--words", type=int, default=10_000, help="most common words, each in 2 fonts")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.set_defaults(f=cmd_model_prep_fonts)
     c = md.add_parser("prep-brush", help="turn the BRUSH zip into pretraining items")
     c.add_argument("--src", type=Path, default=ROOT / "data/brush/brush.zip")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
