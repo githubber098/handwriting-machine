@@ -162,8 +162,47 @@ def trace(ink: np.ndarray) -> list[np.ndarray]:
             stroke.append(best[2])
         strokes.append(np.concatenate(stroke))
     strokes = [s for s in strokes if np.hypot(*np.diff(s, axis=0).T).sum() >= MIN_STROKE] or strokes
+    strokes = _join_headline(strokes, head) + _dots(ink, strokes)
     strokes.sort(key=lambda s: s[:, 0].min())
     return [_smooth(s) for s in strokes + head]
+
+
+def _join_headline(strokes: list[np.ndarray], head: list[np.ndarray]) -> list[np.ndarray]:
+    """A stroke end that the headline band cut off goes on to the headline, as the pen did."""
+    if not head:
+        return strokes
+    line = np.concatenate(head)
+    x0, x1 = line[:, 0].min() - 3, line[:, 0].max() + 3
+    fit = np.polyfit(line[:, 0], line[:, 1], 1)  # the straight line: stems pull the column medians down
+    out = []
+    for s in strokes:
+        for at_end in (False, True):
+            x, y = s[-1] if at_end else s[0]
+            hy = float(np.polyval(fit, x))
+            if x0 <= x <= x1 and 0 < abs(y - hy) <= 2 * HEAD_BAND + 2:  # the band and thinning both cut the stem
+                p = np.array([[x, hy]])
+                s = np.vstack([s, p]) if at_end else np.vstack([p, s])
+        out.append(s)
+    return out
+
+
+def _dots(ink: np.ndarray, strokes: list[np.ndarray]) -> list[np.ndarray]:
+    """A short stroke for each ink part that no stroke passes through: the anusvara and nukta dots, which
+    thinning makes too short to keep."""
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
+    hit = set()
+    for s in strokes:
+        p = np.round(s).astype(int)
+        p = p[(p[:, 0] >= 0) & (p[:, 0] < ink.shape[1]) & (p[:, 1] >= 0) & (p[:, 1] < ink.shape[0])]
+        hit |= set(lab[p[:, 1], p[:, 0]].tolist())
+    out = []
+    for i in range(1, n):
+        x, y, w, h, area = stats[i]
+        if i in hit or area < 4:  # smaller is scan noise
+            continue
+        cy = y + h / 2
+        out.append(np.array([[x + w * 0.25, cy], [x + w * 0.75, cy]], float))
+    return out
 
 
 def _smooth(s: np.ndarray) -> np.ndarray:

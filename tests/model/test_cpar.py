@@ -74,3 +74,16 @@ def test_a_matra_above_the_headline_does_not_hide_it():
     head = strokes[-1]
     assert np.ptp(head[:, 0]) > 80 and np.ptp(head[:, 1]) < 6
     assert all(np.ptp(s[:, 0]) < 40 for s in strokes[:-1])  # the letters are apart once the headline is gone
+
+
+def test_stems_join_the_headline_and_dots_are_kept():
+    ink = np.zeros((128, 200), bool)
+    ink[40:42, 20:180] = True    # headline
+    ink[40:100, 60:62] = True    # stem under it
+    ink[40:100, 140:142] = True  # stem under it
+    ink[20:24, 100:104] = True   # anusvara dot above it
+    strokes = trace(ink)
+    head_y = 40.5
+    stems = [s for s in strokes if np.ptp(s[:, 1]) > 30]
+    assert len(stems) == 2 and all(abs(s[:, 1].min() - head_y) < 1.5 for s in stems)
+    assert any(s[:, 1].max() < 30 for s in strokes)  # the dot

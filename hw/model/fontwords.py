@@ -19,7 +19,7 @@ from hw.model.cpar import glyph_strokes
 from hw.model.data import DEVA_VOCAB
 from hw.model.strokes import simplify, to_offsets
 
-FONT_PX = 64  # the body of a word is then about the size the tracer was tuned on
+FONT_PX = 128  # the body of a word is then about the size of the CPAR letters the tracer was tuned on
 
 
 def render(word: str, font: Path, rng: random.Random) -> np.ndarray:
