@@ -331,6 +331,20 @@ def cmd_model_prep_fonts(a):
     print(prep(text, fonts, MODEL / "fontwords.npz", *owner_scale(items), n=a.words, per=3))
 
 
+def cmd_model_prep_iiit(a):
+    from hw.model.cpar import owner_scale
+    from hw.model.data import owner_items
+    from hw.model.iiit import prep
+    parquets = sorted(a.src.glob("train-*.parquet"))
+    if not parquets:
+        sys.exit(f"Error: no train-*.parquet in {a.src}. Download them from "
+                 "huggingface.co/datasets/c3rl/IIIT-INDIC-HW-WORDS-Hindi (data/ folder) first.")
+    items = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
+    if len(items) < MIN_HINDI:
+        sys.exit(f"Error: {len(items)} Hindi samples. The traced words take their size from yours: write more first.")
+    print(prep(parquets, MODEL / "iiitwords.npz", *owner_scale(items)))
+
+
 def cmd_model_train(a):
     from dataclasses import replace
     from hw.model import train
@@ -352,6 +366,8 @@ def cmd_model_train(a):
             if not (MODEL / "fontwords.npz").exists():
                 sys.exit("Error: data/model/fontwords.npz is missing. Run: uv run python -m hw model prep-fonts")
             items, ckpt = npz_items(MODEL / "fontwords.npz"), MODEL / "devanagari-fonts.ckpt"
+            if (MODEL / "iiitwords.npz").exists():  # and traced IIIT handwriting scans (2026-12-06)
+                items += npz_items(MODEL / "iiitwords.npz")
         else:
             from hw.model.data import owner_items
             items = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
@@ -667,6 +683,10 @@ def main():
     c.add_argument("--words", type=int, default=100_000, help="most common words, each in 3 fonts (default: all)")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_prep_fonts)
+    c = md.add_parser("prep-iiit", help="trace the IIIT Hindi handwriting word scans for model H's fonts stage")
+    c.add_argument("--src", type=Path, default=ROOT / "data/iiit")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.set_defaults(f=cmd_model_prep_iiit)
     c = md.add_parser("prep-brush", help="turn the BRUSH zip into pretraining items")
     c.add_argument("--src", type=Path, default=ROOT / "data/brush/brush.zip")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")

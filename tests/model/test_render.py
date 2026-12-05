@@ -97,7 +97,7 @@ def test_descender_words_sit_on_their_baseline(monkeypatch):
     import hw.model.write as w
     from hw.model.calibrate import word_baseline
     from tests.model.test_calibrate import N, P
-    monkeypatch.setattr(w, "write_word", lambda *a: ([s.copy() for s in N + P], False))
+    monkeypatch.setattr(w, "write_word", lambda *a, **k: ([s.copy() for s in N + P], False))
     [word] = w.write_line(NET, NORM, "np", 1.0, 0, STYLE)
     assert word_baseline(word.strokes) == pytest.approx(-0.09, abs=0.015)
 
@@ -138,7 +138,7 @@ def test_missing_page_stats_names_the_command(tmp_path):
 def test_make_word_starts_at_zero(monkeypatch):
     import hw.model.write as w
     from tests.model.test_calibrate import N, P
-    monkeypatch.setattr(w, "write_word", lambda *a: ([s.copy() + [3.0, 0.4] for s in N + P], False))
+    monkeypatch.setattr(w, "write_word", lambda *a, **k: ([s.copy() + [3.0, 0.4] for s in N + P], False))
     rng = np.random.default_rng(0)
     a = w.make_word(NET, NORM, "np", 1.0, 0, STYLE, rng)
     pts = np.concatenate(a.strokes)

@@ -188,6 +188,7 @@ def test_hindi_word_is_written_again_until_spelled(monkeypatch):
         trace.extend(next(traces))
         return real(*a, **k)
     monkeypatch.setattr(w, "generate", fake)
+    monkeypatch.setattr(w, "OCR_TRIES", 1)
     _, flawed = w.write_word(_hindi_net(), NORM, "घर", 1.0, 0)  # 2 characters: घ र
     assert flawed is False
 
@@ -200,8 +201,26 @@ def test_hindi_word_that_never_passes_is_flagged(monkeypatch):
         trace.extend([0, 5])
         return real(*a, **k)
     monkeypatch.setattr(w, "generate", fake)
+    monkeypatch.setattr(w, "OCR_TRIES", 1)
     _, flawed = w.write_word(_hindi_net(), NORM, "घर", 1.0, 0)
     assert flawed is True
+
+
+def test_hindi_word_is_written_again_until_ocr_reads_it(monkeypatch):
+    import hw.model.write as w
+    reads = iter(["गर", "घ", "घर", "घर"])
+    calls = []
+    monkeypatch.setattr(w, "ocr_text", lambda img: calls.append(1) or next(reads))
+    w.write_word(_hindi_net(), NORM, "घर", 1.0, 0)
+    assert len(calls) == 3  # stops at the first exact read
+
+
+def test_hindi_word_keeps_the_first_try_without_ocr(monkeypatch):
+    import hw.model.write as w
+    calls = []
+    monkeypatch.setattr(w, "ocr_text", lambda img: calls.append(1) or None)
+    w.write_word(_hindi_net(), NORM, "घर", 1.0, 0)
+    assert calls == [1]
 
 
 def test_hindi_generate_encodes_devanagari():

@@ -55,8 +55,13 @@ def prep(text: str, fonts: list[Path], out: Path, height: float, step: float, n:
     jobs = [(w, str(f), rng.randrange(1 << 30)) for w in top_words(text, n) for f in rng.sample(fonts, per)]
     with Pool() as p:
         items = [r for r in p.imap(partial(word_item, height=height, step=step), jobs, chunksize=64) if r]
+    save(items, out, height)
+    return {"words": len(items), "skipped": len(jobs) - len(items)}
+
+
+def save(items: list[tuple], out: Path, height: float) -> None:
+    """(text, offsets, key) items in the BRUSH npz layout (read with brush.items)."""
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez(out, points=np.concatenate([o for _, o, _ in items]) if items else np.zeros((0, 3), np.float32),
              starts=np.cumsum([0] + [len(o) for _, o, _ in items]), texts=np.array([t for t, _, _ in items], str),
              keys=np.array([k for _, _, k in items], str), scale=height)
-    return {"words": len(items), "skipped": len(jobs) - len(items)}

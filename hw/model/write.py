@@ -2,6 +2,7 @@
 
 The drawing is plain: one blue thickness and no notebook adaptation. Plan 4 adds that (spec 6.2-6.3).
 """
+import unicodedata
 from pathlib import Path
 
 import cv2
@@ -24,6 +25,9 @@ DOTS = {"i": 1, "j": 1, ".": 1, ",": 1, ";": 1, ":": 2, "!": 1, "?": 1, "'": 1, 
 DOTS_DEVA = {"ं": 1, "ँ": 1, "़": 1, "ः": 2, ".": 1, ",": 1, "?": 1, "!": 1, ":": 2}
 TRAIL_DEVA = {"ः": 2, ".": 1, ",": 1, "!": 2, "-": 1}
 SPELL_TRIES = 4  # model H writes a word again this many times at most if a character is skipped or repeated
+# Model H writes a word again until Apple Vision reads it exactly, at most this many times. 2026-12-05: OCR reads
+# 62% of the owner's real words and 20% of single model H samples; with 24 tries 79% of words pass (8.6 tries mean).
+OCR_TRIES = 24
 # Everyday Hindi check words (2 to 4 aksharas, no names), from the 300 most common in the Hindi corpus.
 SHEET_WORDS_DEVA = ("समय", "काम", "बहुत", "कुछ", "लेकिन", "दोनों", "दुनिया", "परिवार", "शिक्षा", "परीक्षा",
                     "शब्द", "साल", "व्यक्ति", "सभी", "शहर", "तरह", "कारण", "प्रसिद्ध", "महिला", "नदी", "विकास",
@@ -137,12 +141,14 @@ def spelled_ok(trace: list[int], n: int) -> bool:
     return bool(seen) and seen[0] == 0 and all(b == a + 1 for a, b in zip(seen, seen[1:])) and seen[-1] >= n - 1
 
 
-def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int | None = None
+def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int | None = None, view=None
                ) -> tuple[list[np.ndarray], bool]:
     """(strokes in pitch units, True if generation stopped at the step limit or failed the spelling check).
 
     A space follows the word: without it, generation stops while the pen still draws the last letter
-    (an open o, a g without a tail). Model H words get the spelling check (Hindi spec 4); model A words do not,
+    (an open o, a g without a tail). Model H words get the spelling check (Hindi spec 4) and then the OCR check:
+    the first try that Apple Vision reads exactly, else the try it reads best. view(strokes) gives the image OCR
+    reads; make_word passes the page look (size, slant, pen), because OCR reads a plain drawing differently. Model A words get neither,
     so the English output stays the same.
     """
     from hw.model.strokes import from_offsets
@@ -151,14 +157,54 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
     if script == "roman":
         off = generate(net, norm, word + " ", bias, seed)
         return drop_stray_dots(drop_next_word(from_offsets(off)), word), len(off) >= limit
-    for k in range(SPELL_TRIES):
-        trace: list[int] = []
-        s = seed if k == 0 or seed is None else seed * 10 + k
-        off = generate(net, norm, word + " ", bias, s, trace=trace)
-        ok = spelled_ok(trace, len(word)) and len(off) < limit
-        if ok:
+    best = None
+    for t in range(OCR_TRIES):
+        for k in range(SPELL_TRIES):
+            trace: list[int] = []
+            s = seed if (t, k) == (0, 0) or seed is None else seed * 1000 + t * 10 + k
+            off = generate(net, norm, word + " ", bias, s, trace=trace)
+            ok = spelled_ok(trace, len(word)) and len(off) < limit
+            if ok:
+                break
+        strokes = drop_stray_dots(drop_next_word(from_offsets(off)), word, script)
+        if OCR_TRIES == 1:
+            return strokes, not ok
+        got = ocr_text(view(strokes) if view else draw(strokes, pitch_px=80))
+        if got is None:  # no Apple Vision (not macOS): keep the first try
+            return strokes, not ok
+        score = (_cer(unicodedata.normalize("NFD", word), got), not ok)
+        if best is None or score < best[0]:
+            best = (score, strokes)
+        if score[0] == 0:
             break
-    return drop_stray_dots(drop_next_word(from_offsets(off)), word, script), not ok
+    return best[1], best[0][1]
+
+
+def _cer(a: str, b: str) -> float:
+    """Edit distance from a to b, per character of a."""
+    d = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        prev, d[0] = d[0], i
+        for j, cb in enumerate(b, 1):
+            prev, d[j] = d[j], min(d[j] + 1, d[j - 1] + 1, prev + (ca != cb))
+    return d[-1] / max(len(a), 1)
+
+
+def ocr_text(img: np.ndarray) -> str | None:
+    """What Apple Vision (hi-IN) reads in a word image, NFD and without spaces; None if OCR cannot run."""
+    import tempfile
+    from hw.notebook.ocr import OcrError, read_words
+    ys, xs = np.nonzero(img.min(2) < 200)
+    if len(ys):
+        img = img[max(ys.min() - 20, 0):ys.max() + 20, max(xs.min() - 20, 0):xs.max() + 20]
+    with tempfile.TemporaryDirectory() as tmp:
+        png = Path(tmp) / "w.png"
+        cv2.imwrite(str(png), img)
+        try:
+            words = read_words(png, "hi-IN")
+        except OcrError:
+            return None
+    return unicodedata.normalize("NFD", "".join(w["text"] for w in words).replace(" ", ""))
 
 
 def make_word(net, norm: list[float], word: str, bias: float, seed: int | None, style: Style,
@@ -168,11 +214,20 @@ def make_word(net, norm: list[float], word: str, bias: float, seed: int | None, 
     Each word gets a random extra slant, and each stroke gets its own pen width from the notebook values.
     """
     from hw.model.calibrate import shear, word_baseline
-    strokes, hit = write_word(net, norm, word, bias, seed)
-    strokes = shear([s * style.x_scale * size for s in strokes], style.shear_deg + rng.normal(0, SLANT_SD))
+    from hw.model.render import render
+    slant = style.shear_deg + rng.normal(0, SLANT_SD)
+
+    def place(strokes):
+        strokes = shear([s * style.x_scale * size for s in strokes], slant)
+        shift = np.array([-np.concatenate(strokes)[:, 0].min(), -word_baseline(strokes)])
+        return [s + shift for s in strokes]
+
+    def view(strokes):  # the word as the page draws it, for the OCR check
+        placed = place(strokes)
+        return render([Word(placed, [float(np.median(style.thickness))] * len(placed))], style, 0)
+    strokes, hit = write_word(net, norm, word, bias, seed, view=view)
     widths = [float(v) for v in rng.choice(style.thickness, len(strokes))]
-    shift = np.array([-np.concatenate(strokes)[:, 0].min(), -word_baseline(strokes)])
-    return Word([s + shift for s in strokes], widths, hit)
+    return Word(place(strokes), widths, hit)
 
 
 def write_line(net, norm: list[float], text: str, bias: float, seed: int | None, style: Style) -> list[Word]:
