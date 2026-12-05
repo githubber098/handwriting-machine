@@ -328,15 +328,17 @@ def cmd_model_prep_fonts(a):
     if len(items) < MIN_HINDI:
         sys.exit(f"Error: {len(items)} Hindi samples. The traced words take their size from yours: write more first.")
     text = "\n".join(f.read_text(encoding="utf-8") for f in sorted(a.corpus.glob("devanagari*.txt")))
-    print(prep(text, fonts, MODEL / "fontwords.npz", *owner_scale(items), n=a.words))
+    print(prep(text, fonts, MODEL / "fontwords.npz", *owner_scale(items), n=a.words, per=3))
 
 
 def cmd_model_train(a):
     from dataclasses import replace
     from hw.model import train
     cfg = train.PRETRAIN if a.stage == "pretrain" else train.FINETUNE
-    if a.script == "devanagari" and a.stage in ("pretrain", "fonts"):
+    if a.script == "devanagari" and a.stage == "pretrain":
         cfg = train.CPAR
+    if a.stage == "fonts":
+        cfg = train.FONTS
     if a.steps:
         cfg = replace(cfg, steps=a.steps)
     if a.script == "devanagari":
@@ -377,6 +379,9 @@ def cmd_model_train(a):
             if not init.exists():
                 sys.exit("Error: data/model/pretrain.best.ckpt is missing. Run the pretrain stage first.")
     device = train.pick_device(items, cfg.sizes, script=a.script) if a.device == "auto" else a.device
+    if a.script == "devanagari" and device == "cpu":
+        import torch
+        torch.set_num_threads(2)  # 0.43 s per step against 0.54 s with 8 threads, which wait at barriers (2026-12-05)
     print(f"{a.stage}: {len(items)} items on {device}. Press Ctrl+C to stop; run again to continue.")
     MODEL.mkdir(parents=True, exist_ok=True)
     r = train.run(items, ckpt, cfg, device, init, a.script)
@@ -659,7 +664,7 @@ def main():
     c = md.add_parser("prep-fonts", help="trace common Hindi words in handwriting-style fonts for model H")
     c.add_argument("--fonts", type=Path, default=ROOT / "data/fonts")
     c.add_argument("--corpus", type=Path, default=ROOT / "data/corpus")
-    c.add_argument("--words", type=int, default=10_000, help="most common words, each in 2 fonts")
+    c.add_argument("--words", type=int, default=100_000, help="most common words, each in 3 fonts (default: all)")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_prep_fonts)
     c = md.add_parser("prep-brush", help="turn the BRUSH zip into pretraining items")
