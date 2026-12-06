@@ -75,8 +75,8 @@ def _load(ckpt: str) -> None:
     _NORM = meta["norm"]
 
 
-def shard_items(k: int, words: list[str], keep: int, tries: int, write=None) -> tuple[int, list[tuple], int]:
-    """(k, kept (text, offsets, key) items, tries made) for one shard of words."""
+def shard_items(k: int, words: list[str], keep: int, tries: int, write=None, pass_: int = 1) -> tuple[int, list[tuple], int]:
+    """(k, kept (text, offsets, key) items, tries made) for one shard of words. Each pass uses new seeds."""
     if write is None:
         from hw.model.write import write_word
         write = lambda w, seed: write_word(_NET, _NORM, w, 1.0, seed)
@@ -89,7 +89,7 @@ def shard_items(k: int, words: list[str], keep: int, tries: int, write=None) -> 
                     continue
                 for t in range(tries):
                     made += 1
-                    seed = ((k * 1000 + i) * ROUNDS + r) * 100 + t
+                    seed = (pass_ - 1) * 10**9 + ((k * 1000 + i) * ROUNDS + r) * 100 + t
                     strokes, bad = write(w, seed)
                     if bad or looks_wrong(strokes, w):
                         continue
@@ -115,14 +115,14 @@ def _job(a):
 
 
 def prep(ckpt: Path, words: list[str], out: Path, height: float, keep: int = 4, tries: int = 8, shard: int = 25,
-         workers: int = 1, deadline: float | None = None, log=print) -> dict:
+         workers: int = 1, deadline: float | None = None, pass_: int = 1, log=print) -> dict:
     """Up to `keep` OCR-exact tries per word, in shard files under out.with_suffix(".d"), then all of them in `out`.
 
-    Run it again to continue: shards already saved are skipped. Stops starting work at `deadline` (epoch seconds).
+    Run it again to continue: shards already saved are skipped. Pass 2 and later write each word again with new seeds, into their own folder; `out` gets the tries of all passes. Stops starting work at `deadline` (epoch seconds).
     """
-    parts = out.with_suffix(".d")
+    parts = out.with_suffix(".d") if pass_ == 1 else out.with_name(f"{out.stem}.p{pass_}.d")
     parts.mkdir(parents=True, exist_ok=True)
-    jobs = [(k, words[s:s + shard], keep, tries) for k, s in enumerate(range(0, len(words), shard))
+    jobs = [(k, words[s:s + shard], keep, tries, None, pass_) for k, s in enumerate(range(0, len(words), shard))
             if not (parts / f"{k:05d}.npz").exists()]
     log(f"{len(jobs)} shards to do, {workers} workers")
     t0, done, made, failed = time.time(), 0, 0, 0
@@ -141,7 +141,8 @@ def prep(ckpt: Path, words: list[str], out: Path, height: float, keep: int = 4, 
                     log("deadline: stopping")
                     p.terminate()
                     break
-    items = [(i.text, i.offsets, i.key) for f in sorted(parts.glob("*.npz")) for i in npz_items(f)]
+    items = [(i.text, i.offsets, i.key) for d in sorted(out.parent.glob(out.stem + "*.d"))
+             for f in sorted(d.glob("*.npz")) for i in npz_items(f)]
     save(items, out, height)
     r = {"kept": len(items), "words": len({t for t, _, _ in items}), "shards_failed": failed}
     log(str(r))

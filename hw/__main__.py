@@ -354,7 +354,7 @@ def cmd_model_prep_self(a):
     height = owner_scale(owner_items(a.sessions, "devanagari"))[0]
     deadline = time.time() + a.hours * 3600 if a.hours else None
     prep(CKPT["devanagari"], words_for(text, a.words), MODEL / "selfwords.npz", height, a.keep, a.tries,
-         workers=a.workers, deadline=deadline)
+         workers=a.workers, deadline=deadline, pass_=a.pass_)
 
 
 def cmd_model_train(a):
@@ -714,6 +714,7 @@ def main():
     c.add_argument("--keep", type=int, default=4, help="most kept tries per word")
     c.add_argument("--tries", type=int, default=8, help="tries per word in each round")
     c.add_argument("--workers", type=int, default=1, help="1 is fastest here: parallel workers each ran 3 to 6 times slower (2026-12-06)")
+    c.add_argument("--pass", dest="pass_", type=int, default=1, help="2 and later: the same words again with new seeds")
     c.add_argument("--hours", type=float, default=0, help="stop starting new shards after this many hours (0: no limit)")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_prep_self)
