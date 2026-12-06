@@ -345,6 +345,17 @@ def cmd_model_prep_iiit(a):
     print(prep(parquets, MODEL / "iiitwords.npz", *owner_scale(items)))
 
 
+def cmd_model_prep_self(a):
+    from hw.model.cpar import owner_scale
+    from hw.model.data import owner_items
+    from hw.model.selfwords import prep, words_for
+    from hw.model.train import load_model
+    net, meta = load_model(CKPT["devanagari"])
+    text = "\n".join(f.read_text(encoding="utf-8") for f in sorted(a.corpus.glob("devanagari*.txt")))
+    height = owner_scale(owner_items(a.sessions, "devanagari"))[0]
+    print(prep(net, meta["norm"], words_for(text, a.words), MODEL / "selfwords.npz", height, a.per))
+
+
 def cmd_model_train(a):
     from dataclasses import replace
     from hw.model import train
@@ -353,6 +364,8 @@ def cmd_model_train(a):
         cfg = train.CPAR
     if a.stage == "fonts":
         cfg = train.FONTS
+    if a.stage == "self":
+        cfg = train.SELF
     if a.steps:
         cfg = replace(cfg, steps=a.steps)
     if a.script == "devanagari":
@@ -368,6 +381,11 @@ def cmd_model_train(a):
             items, ckpt = npz_items(MODEL / "fontwords.npz"), MODEL / "devanagari-fonts.ckpt"
             if (MODEL / "iiitwords.npz").exists():  # and traced IIIT handwriting scans (2026-12-06)
                 items += npz_items(MODEL / "iiitwords.npz")
+        elif a.stage == "self":  # then model H's own words that OCR reads exactly (prep-self, 2026-12-06)
+            from hw.model.brush import items as npz_items
+            if not (MODEL / "selfwords.npz").exists():
+                sys.exit("Error: data/model/selfwords.npz is missing. Run: uv run python -m hw model prep-self")
+            items, ckpt = npz_items(MODEL / "selfwords.npz"), MODEL / "devanagari-self.ckpt"
         else:
             from hw.model.data import owner_items
             items = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
@@ -381,6 +399,12 @@ def cmd_model_train(a):
             init = MODEL / "devanagari-cpar.best.ckpt"  # validation 0.39 against 0.92 from model A (2026-12-02)
         if a.stage == "finetune" and (MODEL / "devanagari-fonts.best.ckpt").exists():
             init = MODEL / "devanagari-fonts.best.ckpt"
+        if a.stage == "finetune" and (MODEL / "devanagari-self.best.ckpt").exists():
+            init = MODEL / "devanagari-self.best.ckpt"
+        if a.stage == "self":
+            init = MODEL / "devanagari-fonts.best.ckpt"
+            if not init.exists():
+                sys.exit("Error: data/model/devanagari-fonts.best.ckpt is missing. Run the fonts stage first.")
         if a.stage == "fonts":
             init = MODEL / "devanagari-cpar.best.ckpt"
             if not init.exists():
@@ -664,7 +688,7 @@ def main():
     c.set_defaults(f=cmd_notebook_stats)
     md = sub.add_parser("model").add_subparsers(dest="mcmd", required=True)
     c = md.add_parser("train", help="train model A; run the same command again to continue after a stop")
-    c.add_argument("--stage", choices=["pretrain", "fonts", "finetune"], required=True)
+    c.add_argument("--stage", choices=["pretrain", "fonts", "self", "finetune"], required=True)
     c.add_argument("--steps", type=int, help="stop at this step (default: the stage's value)")
     c.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="cpu",
                    help="cpu: the Apple GPU (mps) runs out of memory on an 8 GB Mac")
@@ -683,6 +707,12 @@ def main():
     c.add_argument("--words", type=int, default=100_000, help="most common words, each in 3 fonts (default: all)")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_prep_fonts)
+    c = md.add_parser("prep-self", help="model H's own words that OCR reads exactly, for the finetune (slow: 3 s per word)")
+    c.add_argument("--corpus", type=Path, default=ROOT / "data/corpus")
+    c.add_argument("--words", type=int, default=1500)
+    c.add_argument("--per", type=int, default=2, help="tries per word")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.set_defaults(f=cmd_model_prep_self)
     c = md.add_parser("prep-iiit", help="trace the IIIT Hindi handwriting word scans for model H's fonts stage")
     c.add_argument("--src", type=Path, default=ROOT / "data/iiit")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")

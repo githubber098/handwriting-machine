@@ -247,3 +247,24 @@ def test_loose_headline_piece_goes_and_the_headline_reaches_the_first_letter():
     assert len(moved) == 3 and np.isclose(moved[2][:, 0].min(), 0.0)
     assert fit_headline([letter, head]) == [letter, head]  # nothing loose: no change
     assert fit_headline([head]) == [head]  # no letters: nothing to fit
+
+
+def test_a_tick_at_the_end_of_a_loose_dash_does_not_count_as_a_letter():
+    from hw.model.write import drop_stray_dots, fit_headline
+    pa = np.array([[0.0, 0.0], [0.0, 0.18], [0.16, 0.18]])  # the strokes of "पर" from model H, 2026-12-06
+    ra = np.array([[0.28, 0.0], [0.33, 0.18], [0.39, 0.0]])
+    head = np.column_stack([np.linspace(0.5, -0.27, 10), np.full(10, -0.02)])
+    tick = np.array([[-0.27, 0.05], [-0.23, 0.06]])
+    out = drop_stray_dots(fit_headline([pa, ra, head, tick]), "पर", "devanagari")
+    assert len(out) == 3 and min(s[:, 0].min() for s in out) >= -0.05
+
+
+def test_a_short_dash_end_does_not_count_as_a_letter():
+    from hw.model.write import drop_stray_dots, fit_headline
+    u = np.array([[-0.09, 0.0], [0.05, 0.1], [-0.05, 0.27]])  # "उसका" from model H, 2026-12-06
+    sa = np.array([[0.17, 0.04], [0.26, 0.29]])
+    head = np.column_stack([np.linspace(0.97, 0.47, 8), np.full(8, 0.02)])
+    dash = np.column_stack([np.linspace(0.30, -0.31, 7), np.full(7, 0.05)])
+    end = np.column_stack([np.linspace(-0.30, -0.16, 4), np.full(4, 0.06)])
+    out = drop_stray_dots(fit_headline([u, sa, head, dash, end]), "उसका", "devanagari")
+    assert min(s[:, 0].min() for s in out) >= -0.15

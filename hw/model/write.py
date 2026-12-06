@@ -25,7 +25,7 @@ DOTS = {"i": 1, "j": 1, ".": 1, ",": 1, ";": 1, ":": 2, "!": 1, "?": 1, "'": 1, 
 DOTS_DEVA = {"ं": 1, "ँ": 1, "़": 1, "ः": 2, ".": 1, ",": 1, "?": 1, "!": 1, ":": 2}
 TRAIL_DEVA = {"ः": 2, ".": 1, ",": 1, "!": 2, "-": 1}
 HEAD_FLAT = 0.35  # a headline piece is at most this high for its width
-HEAD_MIN = 0.15  # pitch units: a headline piece is at least this wide (letters are about 0.25 high)
+HEAD_MIN = 0.1  # pitch units: a headline piece is at least this wide (letters are about 0.25 high)
 HEAD_OVER = 0.05  # pitch units: a headline may stick out this far past the letters
 SPELL_TRIES = 4  # model H writes a word again this many times at most if a character is skipped or repeated
 # Model H writes a word again until Apple Vision reads it exactly, at most this many times. 2026-12-05: OCR reads
@@ -134,7 +134,7 @@ def fit_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
     loose piece was the headline of that letter. With no headline left, the loose piece moves over the letters.
     """
     flat = [np.ptp(s[:, 0]) >= HEAD_MIN and np.ptp(s[:, 1]) <= HEAD_FLAT * np.ptp(s[:, 0]) for s in strokes]
-    letters = [s for s, f in zip(strokes, flat) if not f]
+    letters = [s for s, f in zip(strokes, flat) if not f and np.ptp(s[:, 1]) >= MARK]  # a tick or a dash is no letter
     if not letters:
         return strokes
     x0, x1 = min(s[:, 0].min() for s in letters), max(s[:, 0].max() for s in letters)
@@ -208,7 +208,7 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
             ok = spelled_ok(trace, len(word)) and len(off) < limit
             if ok:
                 break
-        strokes = fit_headline(drop_stray_dots(drop_next_word(from_offsets(off)), word, script))
+        strokes = drop_stray_dots(fit_headline(drop_next_word(from_offsets(off))), word, script)  # then marks left of it go
         if OCR_TRIES == 1:
             return strokes, not ok
         got = ocr_text(view(strokes) if view else draw(strokes, pitch_px=80))

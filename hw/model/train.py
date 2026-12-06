@@ -32,6 +32,7 @@ PRETRAIN = Config(lr=1e-3, batch=32, steps=20_000, val_every=500, save_every=200
 CPAR = Config(lr=5e-4, batch=32, steps=4000, val_every=250, save_every=250, patience=6, val_share=0.05)
 # 56,000 traced font words: early stop at step 9,000 (2026-12-05), about 0.5 s per step on 2 CPU threads
 FONTS = Config(lr=5e-4, batch=32, steps=20_000, val_every=500, save_every=500, patience=6, val_share=0.02)
+SELF = Config(lr=2e-4, batch=32, steps=6_000, val_every=200, save_every=200, patience=6, val_share=0.05)
 FINETUNE = Config(lr=1e-4, batch=16, steps=3_000, val_every=50, save_every=50, patience=10)
 
 
