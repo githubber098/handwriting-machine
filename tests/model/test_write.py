@@ -233,3 +233,17 @@ def test_sheet_words_devanagari(tmp_path):
     from hw.units import text_script
     ws = sheet_words(tmp_path, "devanagari")
     assert len(ws) == 20 and all(text_script(w) == "devanagari" for w in ws)
+
+
+def test_loose_headline_piece_goes_and_the_headline_reaches_the_first_letter():
+    from hw.model.write import fit_headline
+    letter = np.array([[0.0, 0.0], [0.0, 0.6], [0.2, 0.6]])
+    letter2 = letter + [0.5, 0]
+    head = np.array([[0.8, 0.0], [0.1, 0.0]])  # drawn right to left, starts after the first letter
+    loose = np.array([[-0.6, 0.01], [-0.1, 0.0]])  # left of the first letter
+    out = fit_headline([letter, letter2, head, loose])
+    assert len(out) == 3 and out[2][:, 0].min() == 0.0 and out[2][:, 0].max() == 0.8
+    moved = fit_headline([letter, letter2, loose])  # no other headline: the loose piece moves over the letters
+    assert len(moved) == 3 and np.isclose(moved[2][:, 0].min(), 0.0)
+    assert fit_headline([letter, head]) == [letter, head]  # nothing loose: no change
+    assert fit_headline([head]) == [head]  # no letters: nothing to fit

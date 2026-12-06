@@ -24,6 +24,9 @@ TRAIL = {"i": 2, "j": 1, "-": 1, ".": 1, ",": 1, "'": 1, '"': 2, ":": 2, ";": 2,
 DOTS = {"i": 1, "j": 1, ".": 1, ",": 1, ";": 1, ":": 2, "!": 1, "?": 1, "'": 1, '"': 2, "%": 2}
 DOTS_DEVA = {"ं": 1, "ँ": 1, "़": 1, "ः": 2, ".": 1, ",": 1, "?": 1, "!": 1, ":": 2}
 TRAIL_DEVA = {"ः": 2, ".": 1, ",": 1, "!": 2, "-": 1}
+HEAD_FLAT = 0.35  # a headline piece is at most this high for its width
+HEAD_MIN = 0.15  # pitch units: a headline piece is at least this wide (letters are about 0.25 high)
+HEAD_OVER = 0.05  # pitch units: a headline may stick out this far past the letters
 SPELL_TRIES = 4  # model H writes a word again this many times at most if a character is skipped or repeated
 # Model H writes a word again until Apple Vision reads it exactly, at most this many times. 2026-12-05: OCR reads
 # 62% of the owner's real words and 20% of single model H samples; with 24 tries 79% of words pass (8.6 tries mean).
@@ -122,6 +125,45 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str, script: str = "roman")
     return [s for i, s in enumerate(out) if i not in drop]
 
 
+def fit_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
+    """Remove the headline pieces that model H puts left of the letters, and close the headline over the first letter.
+
+    Model H draws the headline in pieces after the letters, and a later piece often lands left of the first
+    letter: a loose dash that OCR reads as a letter (2026-12-06: 13 of 40 words). Each flat piece is cut at the
+    first letter. The headline piece nearest in height then gets a straight part to the first letter, because the
+    loose piece was the headline of that letter. With no headline left, the loose piece moves over the letters.
+    """
+    flat = [np.ptp(s[:, 0]) >= HEAD_MIN and np.ptp(s[:, 1]) <= HEAD_FLAT * np.ptp(s[:, 0]) for s in strokes]
+    letters = [s for s, f in zip(strokes, flat) if not f]
+    if not letters:
+        return strokes
+    x0, x1 = min(s[:, 0].min() for s in letters), max(s[:, 0].max() for s in letters)
+    out, heads, loose = [], [], []
+    for s, f in zip(strokes, flat):
+        if f and s[:, 0].min() < x0 - HEAD_OVER:
+            loose.append(s)
+            s = s[s[:, 0] >= x0 - HEAD_OVER]
+            if len(s) < 2:
+                continue
+        if f:
+            heads.append(len(out))
+        out.append(s)
+    if not loose:
+        return strokes
+    y = float(np.mean([s[:, 1].mean() for s in loose]))
+    if not heads:
+        s = max(loose, key=lambda s: np.ptp(s[:, 0]))
+        s = s + [x0 - s[:, 0].min(), 0]
+        return out + [s[s[:, 0] <= x1 + HEAD_OVER]]
+    i = min(heads, key=lambda i: abs(out[i][:, 1].mean() - y))
+    s = out[i]
+    left = 0 if s[0, 0] <= s[-1, 0] else len(s) - 1
+    if s[left, 0] > x0:
+        tip = np.array([[x0, s[left, 1]]], s.dtype)
+        out[i] = np.vstack([tip, s]) if left == 0 else np.vstack([s, tip])
+    return out
+
+
 def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
     """Cut at the first stroke that starts a word-sized gap right of the strokes before it.
 
@@ -166,7 +208,7 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
             ok = spelled_ok(trace, len(word)) and len(off) < limit
             if ok:
                 break
-        strokes = drop_stray_dots(drop_next_word(from_offsets(off)), word, script)
+        strokes = fit_headline(drop_stray_dots(drop_next_word(from_offsets(off)), word, script))
         if OCR_TRIES == 1:
             return strokes, not ok
         got = ocr_text(view(strokes) if view else draw(strokes, pitch_px=80))
