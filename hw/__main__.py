@@ -346,14 +346,15 @@ def cmd_model_prep_iiit(a):
 
 
 def cmd_model_prep_self(a):
+    import time
     from hw.model.cpar import owner_scale
     from hw.model.data import owner_items
     from hw.model.selfwords import prep, words_for
-    from hw.model.train import load_model
-    net, meta = load_model(CKPT["devanagari"])
     text = "\n".join(f.read_text(encoding="utf-8") for f in sorted(a.corpus.glob("devanagari*.txt")))
     height = owner_scale(owner_items(a.sessions, "devanagari"))[0]
-    print(prep(net, meta["norm"], words_for(text, a.words), MODEL / "selfwords.npz", height, a.per))
+    deadline = time.time() + a.hours * 3600 if a.hours else None
+    prep(CKPT["devanagari"], words_for(text, a.words), MODEL / "selfwords.npz", height, a.keep, a.tries,
+         workers=a.workers, deadline=deadline)
 
 
 def cmd_model_train(a):
@@ -707,10 +708,13 @@ def main():
     c.add_argument("--words", type=int, default=100_000, help="most common words, each in 3 fonts (default: all)")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_prep_fonts)
-    c = md.add_parser("prep-self", help="model H's own words that OCR reads exactly, for the finetune (slow: 3 s per word)")
+    c = md.add_parser("prep-self", help="model H's own words that OCR reads exactly, for the self stage; run again to continue")
     c.add_argument("--corpus", type=Path, default=ROOT / "data/corpus")
-    c.add_argument("--words", type=int, default=1500)
-    c.add_argument("--per", type=int, default=2, help="tries per word")
+    c.add_argument("--words", type=int, default=6000)
+    c.add_argument("--keep", type=int, default=4, help="most kept tries per word")
+    c.add_argument("--tries", type=int, default=8, help="tries per word in each round")
+    c.add_argument("--workers", type=int, default=1, help="1 is fastest here: parallel workers each ran 3 to 6 times slower (2026-12-06)")
+    c.add_argument("--hours", type=float, default=0, help="stop starting new shards after this many hours (0: no limit)")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_prep_self)
     c = md.add_parser("prep-iiit", help="trace the IIIT Hindi handwriting word scans for model H's fonts stage")

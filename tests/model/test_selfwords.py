@@ -3,19 +3,26 @@ import unicodedata
 import numpy as np
 
 import hw.model.selfwords as sw
-from hw.model.brush import items as npz_items
 
 
-def test_only_the_words_ocr_reads_exactly_are_kept(tmp_path, monkeypatch):
+def test_only_the_words_ocr_reads_exactly_are_kept(monkeypatch):
     stroke = [np.array([[0.0, 0.0], [0.3, 0.1]])]
-    monkeypatch.setattr(sw, "write_word", lambda *a, **k: (stroke, False))
-    reads = iter(["कम", "xx", unicodedata.normalize("NFD", "नदी"), ""])
-    monkeypatch.setattr(sw, "ocr_text", lambda img: next(reads))
-    r = sw.prep(None, [0, 0, 1, 1], ["कम", "नदी"], tmp_path / "s.npz", 0.3, per=2, log=lambda m: None)
-    assert r == {"kept": 2, "tried": 4}
-    assert [i.text for i in npz_items(tmp_path / "s.npz")] == ["कम", "नदी"]
+    monkeypatch.setattr(sw, "looks_wrong", lambda s, w: False)
+    want = {"कम": "कम", "नदी": unicodedata.normalize("NFD", "नदी")}
+    seen = []
+
+    def fake_ocr(pngs):  # only the first try of कम reads wrong
+        seen.append(len(pngs))
+        return {p: ("xx" if p.split("/")[-1] == "0_0_0.png" else want[cands_word(p)]) for p in pngs}
+
+    words = ["कम", "नदी"]
+    cands_word = lambda p: words[int(p.split("/")[-1].split("_")[0])]
+    monkeypatch.setattr(sw, "ocr_many", fake_ocr)
+    k, items, made = sw.shard_items(3, words, keep=2, tries=2, write=lambda w, seed: (stroke, False))
+    assert k == 3 and [t for t, _, _ in items] == ["कम", "कम", "नदी", "नदी"]
+    assert made == 6 and seen == [4, 2]  # round 2 only for the words still short of `keep`
 
 
 def test_check_and_sheet_words_are_left_out():
-    words = sw.words_for("समय समय समय काम में सरकार", 10)
-    assert words == ["सरकार"]  # not a sheet word (समय), not words of 1 or 2 letters (काम, में)
+    words = sw.words_for("समय समय समय काम में सरकार सरकार।", 10)
+    assert words == ["सरकार"]  # not a sheet word (समय), not words of 1 or 2 letters (काम, में), not with a danda
