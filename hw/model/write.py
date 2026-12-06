@@ -27,6 +27,7 @@ TRAIL_DEVA = {"ः": 2, ".": 1, ",": 1, "!": 2, "-": 1}
 HEAD_FLAT = 0.35  # a headline piece is at most this high for its width
 HEAD_MIN = 0.1  # pitch units: a headline piece is at least this wide (letters are about 0.25 high)
 HEAD_OVER = 0.05  # pitch units: a headline may stick out this far past the letters
+HEAD_COVER = 0.75  # the headline covers at least this share of the letters' width; the owner rejects less (2026-12-06)
 SPELL_TRIES = 4  # model H writes a word again this many times at most if a character is skipped or repeated
 # Model H writes a word again until Apple Vision reads it exactly, at most this many times. 2026-12-05: OCR reads
 # 62% of the owner's real words and 20% of single model H samples; with 24 tries 79% of words pass (8.6 tries mean).
@@ -133,7 +134,7 @@ def fit_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
     first letter. The headline piece nearest in height then gets a straight part to the first letter, because the
     loose piece was the headline of that letter. With no headline left, the loose piece moves over the letters.
     """
-    flat = [np.ptp(s[:, 0]) >= HEAD_MIN and np.ptp(s[:, 1]) <= HEAD_FLAT * np.ptp(s[:, 0]) for s in strokes]
+    flat = [_flat(s) for s in strokes]
     letters = [s for s, f in zip(strokes, flat) if not f and np.ptp(s[:, 1]) >= MARK]  # a tick or a dash is no letter
     if not letters:
         return strokes
@@ -162,6 +163,26 @@ def fit_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
         tip = np.array([[x0, s[left, 1]]], s.dtype)
         out[i] = np.vstack([tip, s]) if left == 0 else np.vstack([s, tip])
     return out
+
+
+def _flat(s: np.ndarray) -> bool:
+    return np.ptp(s[:, 0]) >= HEAD_MIN and np.ptp(s[:, 1]) <= HEAD_FLAT * np.ptp(s[:, 0])
+
+
+def headline_cover(strokes: list[np.ndarray]) -> float:
+    """The share of the letters' width under a headline piece: 1.0 for a full headline, 0.0 for none.
+
+    The owner rejected 12 of 50 words that OCR read; 10 of them have a cover under 0.75 (2026-12-06).
+    """
+    letters = [s for s in strokes if not _flat(s) and np.ptp(s[:, 1]) >= MARK]
+    if not letters:
+        return 1.0
+    xs = np.linspace(min(s[:, 0].min() for s in letters), max(s[:, 0].max() for s in letters), 200)
+    under = np.zeros(len(xs), bool)
+    for s in strokes:
+        if _flat(s):
+            under |= (xs >= s[:, 0].min()) & (xs <= s[:, 0].max())
+    return float(under.mean())
 
 
 def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
@@ -214,12 +235,12 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
         got = ocr_text(view(strokes) if view else draw(strokes, pitch_px=80))
         if got is None:  # no Apple Vision (not macOS): keep the first try
             return strokes, not ok
-        score = (_cer(unicodedata.normalize("NFD", word), got), not ok)
+        score = (_cer(unicodedata.normalize("NFD", word), got), headline_cover(strokes) < HEAD_COVER, not ok)
         if best is None or score < best[0]:
             best = (score, strokes)
-        if score[0] == 0:
+        if score[:2] == (0, False):
             break
-    return best[1], best[0][1]
+    return best[1], best[0][2]
 
 
 def _cer(a: str, b: str) -> float:

@@ -268,3 +268,14 @@ def test_a_short_dash_end_does_not_count_as_a_letter():
     end = np.column_stack([np.linspace(-0.30, -0.16, 4), np.full(4, 0.06)])
     out = drop_stray_dots(fit_headline([u, sa, head, dash, end]), "उसका", "devanagari")
     assert min(s[:, 0].min() for s in out) >= -0.15
+
+
+def test_headline_cover_is_the_share_of_letters_under_a_headline():
+    from hw.model.write import headline_cover
+    letter = np.array([[0.0, 0.0], [0.0, 0.3]])
+    letters = [letter, letter + [0.5, 0], letter + [1.0, 0]]
+    full = np.column_stack([np.linspace(0, 1, 10), np.zeros(10)])
+    half = np.column_stack([np.linspace(0.5, 1, 10), np.zeros(10)])
+    assert headline_cover(letters + [full]) == 1.0
+    assert 0.45 < headline_cover(letters + [half]) < 0.55
+    assert headline_cover(letters) == 0.0
