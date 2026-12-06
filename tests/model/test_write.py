@@ -279,3 +279,13 @@ def test_headline_cover_is_the_share_of_letters_under_a_headline():
     assert headline_cover(letters + [full]) == 1.0
     assert 0.45 < headline_cover(letters + [half]) < 0.55
     assert headline_cover(letters) == 0.0
+
+
+def test_a_letter_that_sticks_up_over_the_headline_is_an_extra_mark():
+    from hw.model.write import extra_marks
+    head = np.column_stack([np.linspace(-0.08, 0.62, 10), np.full(10, 0.06)])
+    e_sign = np.array([[0.45, 0.0], [0.52, -0.10]])  # the े of "उनके"
+    u_low = np.array([[0.0, 0.07], [0.03, 0.24]])
+    u_high = np.array([[0.0, 0.0], [0.03, 0.24]])  # 0.06 over the headline: reads like a second े
+    assert extra_marks([u_low, e_sign, head], "उनके") == 0
+    assert extra_marks([u_high, e_sign, head], "उनके") == 1

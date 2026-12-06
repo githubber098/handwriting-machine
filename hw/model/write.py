@@ -27,6 +27,8 @@ TRAIL_DEVA = {"ः": 2, ".": 1, ",": 1, "!": 2, "-": 1}
 HEAD_FLAT = 0.35  # a headline piece is at most this high for its width
 HEAD_MIN = 0.1  # pitch units: a headline piece is at least this wide (letters are about 0.25 high)
 HEAD_OVER = 0.05  # pitch units: a headline may stick out this far past the letters
+ABOVE_DEVA = {"े": 1, "ै": 2, "ो": 1, "ौ": 2, "ि": 1, "ी": 1, "ं": 1, "ँ": 1, "ॅ": 1, "ॉ": 1}  # marks over the headline
+POKE = 0.04  # pitch units: a stroke that rises this far over the headline is a mark over it
 HEAD_COVER = 0.75  # the headline covers at least this share of the letters' width; the owner rejects less (2026-12-06)
 SPELL_TRIES = 4  # model H writes a word again this many times at most if a character is skipped or repeated
 # Model H writes a word again until Apple Vision reads it exactly, at most this many times. 2026-12-05: OCR reads
@@ -185,6 +187,24 @@ def headline_cover(strokes: list[np.ndarray]) -> float:
     return float(under.mean())
 
 
+def extra_marks(strokes: list[np.ndarray], word: str) -> int:
+    """How many more strokes rise over the headline than the word's vowel signs, dots and reph need.
+
+    The owner rejected an उनके whose उ stuck up over the headline like an e-matra (2026-12-06).
+    """
+    flat = [s for s in strokes if _flat(s)]
+    if not flat:
+        return 0
+    top = max(flat, key=lambda s: np.ptp(s[:, 0]))[:, 1].mean()
+    pokes = sum(not _flat(s) and top - s[:, 1].min() > POKE for s in strokes)
+    return max(0, pokes - sum(ABOVE_DEVA.get(c, 0) for c in word) - word.count("र्"))
+
+
+def looks_wrong(strokes: list[np.ndarray], word: str) -> bool:
+    """True for the faults the owner rejects in a word that OCR reads: a short headline, or an extra mark over it."""
+    return headline_cover(strokes) < HEAD_COVER or extra_marks(strokes, word) > 0
+
+
 def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
     """Cut at the first stroke that starts a word-sized gap right of the strokes before it.
 
@@ -235,7 +255,7 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
         got = ocr_text(view(strokes) if view else draw(strokes, pitch_px=80))
         if got is None:  # no Apple Vision (not macOS): keep the first try
             return strokes, not ok
-        score = (_cer(unicodedata.normalize("NFD", word), got), headline_cover(strokes) < HEAD_COVER, not ok)
+        score = (_cer(unicodedata.normalize("NFD", word), got), looks_wrong(strokes, word), not ok)
         if best is None or score < best[0]:
             best = (score, strokes)
         if score[:2] == (0, False):
