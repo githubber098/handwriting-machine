@@ -238,25 +238,29 @@ def camera_plate():
 
 # ---------- Page turner (draft: test on the real notebook first) ----------
 # Servos lie on their side with the shaft along +y, so they stay below the pen carriage (22 mm above the board).
-MG90S = (22.8, 12.2, 22.7, 32.5, 27.8)   # body length, width, height (without shaft), tab length, tab hole spacing
-MG996R = (40.7, 19.7, 37.0, 54.0, 49.5)
+# body length, width, height (without shaft), tab length, tab hole spacing, tab underside below the top face.
+# The last value is typical, not measured: measure your servos before you print the cradles.
+MG90S = (22.8, 12.2, 22.7, 32.5, 27.8, 6.8)
+MG996R = (40.7, 19.7, 37.0, 54.0, 49.5, 10.5)
 
 
 def servo_cradle(servo, base=2.0, wall=2.0):
     """Holds a servo on its side: the body lies along x, its width is the height, the shaft points to +y.
-    Screws to the base board through two flanges. Origin: on the board under the shaft face.
+    Screws to the base board through a flange behind it (two holes). Origin: on the board under the shaft face.
     Thin walls keep an MG90S cradle under 20 mm, below the pen carriage."""
-    length, width, height, tabs, holes = servo
+    length, width, height, tabs, holes, tab_y = servo
     top = base + wall + width + wall
-    body = box(-length / 2 - wall, length / 2 + wall, -height, 0, 0, top)
+    side = tabs / 2 + 1.5                      # behind the tabs the walls reach past them, so the tab screws grip PLA
+    body = box(-length / 2 - wall, length / 2 + wall, -height, 0, 0, top) + box(-side, side, -height, -tab_y, 0, top)
     body -= box(-length / 2 - 0.2, length / 2 + 0.2, -height - 1, 0.1, base + wall - 0.2, base + wall + width + 0.2)
-    body -= box(-tabs / 2 - 0.2, tabs / 2 + 0.2, -3, 0.1, base + wall - 0.2, base + wall + width + 0.2)  # tab slot
+    # tab slot: the servo slides in from the shaft face until its tabs stop on the slot floor
+    body -= box(-tabs / 2 - 0.2, tabs / 2 + 0.2, -tab_y, 0.1, base + wall - 0.2, base + wall + width + 0.2)
     for sx in (-1, 1):
-        body -= bore_y(2.2, 10, x=sx * holes / 2, y=-1, z=base + wall + width / 2)  # self-tapping screws for the tabs
-        x0, x1 = sorted((sx * (length / 2 + wall), sx * (length / 2 + wall + 12)))
-        flange = box(x0, x1, -height, 0, 0, base)
-        flange -= bore_z(4.5, base + 1, sx * (length / 2 + wall + 6), -height / 2, base / 2)
-        body += flange
+        body -= bore_y(2.2, 10, x=sx * holes / 2, y=-tab_y - 5, z=base + wall + width / 2)  # self-tapping, behind the tabs
+    flange = box(-side, side, -height - 12, -height, 0, base)   # behind the servo, away from the book and the arm
+    for sx in (-1, 1):
+        flange -= bore_z(4.5, base + 1, sx * (side - 6), -height - 6, base / 2)
+    body += flange
     return body
 
 
@@ -266,7 +270,8 @@ def shaft_z(servo, base=2.0, wall=2.0):
 
 
 def horn_hub(d=7.0):
-    """The part of an arm that fits on a servo horn: a disc with a centre screw hole."""
+    """The part of an arm that fits on a servo horn: a disc with a centre screw hole. The centre screw alone does not
+    stop it turning: glue the disc to the horn (or screw it to the horn's arm holes)."""
     return Cylinder(d, 4) - Cylinder(1.6, 5)
 
 
@@ -299,8 +304,10 @@ def rub_bracket():
     The SG90 shaft points forward; its horn swings the rub lever down to the page. Origin: on the plate face."""
     plate = box(-7, 2.5, -2, 2, -13, 13) - bore_y(M3, 5, z=6) - bore_y(M3, 5, z=-6)   # 0.5 mm clear of the pen slider
     beam = box(-7, 1, -24.5, 0, -13, 13)                                # passes 2 mm left of the pen slider
-    seat = Pos(10, -36.5, 0) * Box(SG90[1] + 6, 24, SG90[0] + 6)       # 2.5 mm in front of the pen clamp ears
+    seat = Pos(10, -36.5, 0) * Box(SG90[1] + 6, 24, SG90[2] + 6)       # 2.5 mm in front of the pen clamp ears
     seat -= Pos(10, -38.1, 0) * Box(SG90[1] + 0.4, 23, SG90[0] + 0.4)   # open at the front: the servo slides in
+    for z in (-SG90[2] / 2, SG90[2] / 2):   # its tabs stop on the front face: self-tapping screws through them
+        seat -= bore_y(2.2, 8, x=10, y=-44.5, z=z)
     return plate + beam + seat
 
 

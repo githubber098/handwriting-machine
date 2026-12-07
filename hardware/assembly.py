@@ -73,10 +73,12 @@ def frame():
     # Electronics (bought boards as plain boxes, on 6 mm printed standoffs): heights include parts on top
     B2 = __import__("build123d").Box
     fy = -316 + 4                                   # 4 mm in from the front edge of the base board
-    out["uno_r3_cnc_shield"] = Pos(-155, fy + 26.7, 16.5) * B2(68.6, 53.4, 33)   # drivers and heat sinks on top
-    out["uno_q"] = Pos(-77, fy + 26.7, 10.5) * B2(68.6, 53.4, 21)
-    out["xl4015_buck"] = Pos(77, fy + 11.5, 10.5) * B2(54, 23, 21)
-    out["breadboard"] = Pos(140, fy + 17.5, 4.5) * B2(45, 35, 9)
+    # The Uno R3 sits near the middle, so each motor cable (along the board edges) is under 0.9 m.
+    # Its USB-B and power jacks face left, into the 90 mm gap before the Uno Q.
+    out["uno_r3_cnc_shield"] = Pos(40, fy + 26.7, 16.5) * B2(68.6, 53.4, 33)   # drivers and heat sinks on top
+    out["uno_q"] = Pos(-155, fy + 26.7, 10.5) * B2(68.6, 53.4, 21)
+    out["xl4015_buck"] = Pos(140, fy + 11.5, 10.5) * B2(54, 23, 21)
+    out["breadboard"] = Pos(210, fy + 17.5, 4.5) * B2(45, 35, 9)
     rod_y = Rot(90, 0, 0) * Cylinder(p.ROD / 2, Y_ROD)
     out["y_rod_L"], out["y_rod_R"] = Pos(-XR, 0, rz) * rod_y, Pos(XR, 0, rz) * rod_y
     return out
