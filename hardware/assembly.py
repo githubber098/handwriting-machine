@@ -119,6 +119,9 @@ def gantry(g, px, slider=0):
     y_top = g + p.PEN_Y - 5.5                                       # pen-lift servo top face (the shaft side)
     out["pen_servo"] = (Pos(px + p.LIFT_X, y_top + p.SG90_H / 2, rz + p.LIFT_Z0 + p.SG90[0] / 2) * B(p.SG90[1], p.SG90_H, p.SG90[0])
                         + Pos(px + p.LIFT_X, y_top + p.SG90_TAB - 1.25, rz + p.LIFT_Z0 + p.SG90[0] / 2) * B(p.SG90[1], 2.5, 32.2))
+    # Pen-lift horn at rest, hanging: 4 mm in front of the servo top face, 4 mm wide, reach LIFT_R
+    hx, hy, hz = px + p.LIFT_X, y_top - 4, rz + p.LIFT_SHAFT_Z
+    out["pen_horn"] = Pos(hx, hy, hz - p.LIFT_R / 2) * B(4, 2, p.LIFT_R) + Pos(hx, hy, hz) * Rot(90, 0, 0) * Cylinder(3.5, 2)
     rod_x = Rot(0, 90, 0) * Cylinder(p.ROD / 2, 2 * 250.0)
     out["x_rod_F"], out["x_rod_B"] = Pos(0, g - p.X_GAP / 2, rz) * rod_x, Pos(0, g + p.X_GAP / 2, rz) * rod_x
     return out
@@ -214,15 +217,19 @@ if __name__ == "__main__":
     # Turner swings, inside the limits in the spec (section 7): (finger, shaft axis, turn per step, steps, gantry (y, x))
     from build123d import Axis
     zl, za, front = p.shaft_z(p.MG90S), p.shaft_z(p.MG996R, **p.MG996R_FIT), BOOK_Y - PAGE[1] / 2
-    swings = [("page_arm", Axis((0, -201, za), (0, 1, 0)), 5, 35, (G_MAX, 0.0)),
+    horn_axis = Axis((p.LIFT_X, p.PEN_Y - 5.5 - 4, p.ROD_Z + p.LIFT_SHAFT_Z), (0, -1, 0))   # gantry at (0, 0)
+    swings = [("pen_horn", horn_axis, -10, 18, (0.0, 0.0)),        # swings left and up under the shelf
+              ("page_arm", Axis((0, -201, za), (0, 1, 0)), 5, 35, (G_MAX, 0.0)),
               ("lifter_finger", Axis((194.5, front - 26, zl), (1, 0, 0)), 5, 18, (-85.0, 155.0)),
               ("lifter_finger", Axis((194.5, front - 26, zl), (1, 0, 0)), 5, 18, (G_MAX, 155.0)),
               ("clamp_finger_R", Axis((212.5, BOOK_Y, zl), (-1, 0, 0)), 10, 9, (G_MAX, 0.0)),
               ("clamp_finger_L", Axis((-212.5, BOOK_Y, zl), (1, 0, 0)), -10, 9, (G_MAX, 0.0))]
     for name, axis, step, n, (g, px) in swings:
-        others = {k: v for k, v in {**static, **gantry(g, px), **belts(g, px)}.items() if k not in (name, "open_book")}
+        here = {**static, **gantry(g, px), **belts(g, px)}
+        skip = (name, "open_book", "pen_slider" if name == "pen_horn" else "")   # the horn lifts the slider: that is its job
+        others = {k: v for k, v in here.items() if k not in skip}
         for i in range(1, n + 1):
-            bad += [c + ((name, i * step),) for c in clashes({name: static[name].rotate(axis, i * step), **others})
+            bad += [c + ((name, i * step),) for c in clashes({name: here[name].rotate(axis, i * step), **others})
                     if name in c[:2]]
     for c in sorted(set(bad)):
         print("CLASH", *c)

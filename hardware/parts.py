@@ -156,8 +156,10 @@ def pen_slider():
     body -= bore_z(PEN_D + PRESS, 15)
     body -= Pos(0, -8.5, 0) * Box(1.5, 9.5, 15)          # split from the pen hole through the ears
     body -= bore_x(M3, 13, y=-10.5, z=0)                 # clamp bolt across the ears
-    body += box(-11, -7, -12.5, -6, 3.5, SHELF_Z + 3)   # finger, 2.5 mm right of the hanging horn, above the clamp bolt head
-    body += box(LIFT_X - LIFT_R - 2, -7, -12.5, -7.5, SHELF_Z, SHELF_Z + 3)  # shelf over the horn's left half-circle
+    body += box(-11, -7, -13, -6, 3.5, SHELF_Z + 3)     # finger, 2.5 mm right of the hanging horn, above the clamp bolt head
+    # The shelf (in the horn's plane) stays left of the hanging horn; a bridge in front of the horn joins it to the finger
+    body += box(LIFT_X - LIFT_R - 2, LIFT_X - 2.5, -12.5, -7.5, SHELF_Z, SHELF_Z + 3)
+    body += box(LIFT_X - LIFT_R - 2, -7, -16, -12.5, SHELF_Z, SHELF_Z + 3)
     body += Pos(0, 9.25, -3) * Box(10, 2.5, 6)           # pocket wall for an added weight (coins, nuts)
     return body
 
@@ -269,7 +271,7 @@ CAM_Y = -27.5         # tripod hole: this far in front of the camera plate centr
 def fit_test():
     """Print this first. One 8 mm thick strip with every fit the machine uses, left to right:
     LM8UU bearing (press), 8 mm rod (press), pen grip (press), 6 mm rod (press), 6 mm rod (slide), M3 clearance,
-    M3 self-tap, servo self-tap screw, and a 20 x 20 extrusion socket."""
+    M3 self-tap, servo self-tap screw, a 20 x 20 extrusion socket, and a belt slot (fold a GT2 belt end into it)."""
     holes = [LM8[0] + PRESS, ROD + PRESS, PEN_D + PRESS, GUIDE + PRESS, GUIDE + SLIDE, M3, M3_TAP, 2.2]
     x, body = 0.0, None
     for d in holes:
@@ -279,6 +281,8 @@ def fit_test():
         x += d / 2 + 4
     x += 14.2
     body += Pos(x, 0, 0) * Box(28.4, 28, 8) - Pos(x, 0, 0) * Box(20.4, 20.4, 9)
+    x += 14.2 + 5
+    body += Pos(x, 0, 0) * Box(10, 28, 8) - Pos(x, 0, 0) * Box(2.2, 20, 9)   # same slot as the belt clamps
     return body
 
 
