@@ -283,11 +283,14 @@ def servo_cradle(servo, base=2.0, wall=2.0):
     body -= box(-tabs / 2 - 0.2, tabs / 2 + 0.2, -tab_y, 0.1, base + wall - 0.2, base + wall + width + 0.2)
     for sx in (-1, 1):
         body -= bore_y(2.2, 10, x=sx * holes / 2, y=-tab_y - 5, z=base + wall + width / 2)  # self-tapping, behind the tabs
-    flange = box(-side, side, -height - 12, -height, 0, base)   # behind the servo, away from the book and the arm
+    flange = box(-side, side, -height - 12, -height, 0, 2.0)    # behind the servo, away from the book and the arm
     for sx in (-1, 1):
-        flange -= bore_z(4.5, base + 1, sx * (side - 6), -height - 6, base / 2)
+        flange -= bore_z(4.5, 3.0, sx * (side - 6), -height - 6, 1.0)
     body += flange
     return body
+
+
+MG996R_FIT = dict(base=1.5, wall=1.5)   # thinner: the cradle top stays 1 mm under the rub seat at the front of the travel
 
 
 def shaft_z(servo, base=2.0, wall=2.0):
@@ -352,7 +355,7 @@ def board_standoff():
 PARTS = {"pen_carriage": pen_carriage, "pen_slider": pen_slider, "y_carriage": y_carriage,
          "motor_mount": motor_mount, "motor_mount_b": lambda: motor_mount("B"), "idler_corner": idler_corner, "mast_foot": mast_foot,
          "arm_elbow": arm_elbow, "camera_plate": camera_plate,
-         "cradle_mg90s": lambda: servo_cradle(MG90S), "cradle_mg996r": lambda: servo_cradle(MG996R),
+         "cradle_mg90s": lambda: servo_cradle(MG90S), "cradle_mg996r": lambda: servo_cradle(MG996R, **MG996R_FIT),
          "lifter_finger": lifter_finger, "clamp_finger": clamp_finger, "page_arm": page_arm,
          "rub_bracket": rub_bracket, "rub_lever": rub_lever,
          "belt_tensioner_a": belt_tensioner, "belt_tensioner_b": lambda: belt_tensioner("B"),

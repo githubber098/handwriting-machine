@@ -67,8 +67,8 @@ def frame():
         cradle = Pos(215, BOOK_Y, 0) * Rot(0, 0, 90) * p.servo_cradle(p.MG90S)
         out[f"clamp_cradle_{side}"] = cradle if sx > 0 else mirror(cradle, Plane.YZ)
         out[f"clamp_finger_{side}"] = finger(p.clamp_finger(), (sx * 212.5, BOOK_Y, zl), (-sx, 0, 0), (0, -1, 0))
-    za = p.shaft_z(p.MG996R)
-    out["page_arm_cradle"] = Pos(0, -205, 0) * p.servo_cradle(p.MG996R)
+    za = p.shaft_z(p.MG996R, **p.MG996R_FIT)
+    out["page_arm_cradle"] = Pos(0, -205, 0) * p.servo_cradle(p.MG996R, **p.MG996R_FIT)
     out["page_arm"] = finger(p.page_arm(), (0, -203 + 2, za), (0, 1, 0), (-1, 0, 0))   # rests on the left
     # Electronics (bought boards as plain boxes, on 6 mm printed standoffs): heights include parts on top
     B2 = __import__("build123d").Box
@@ -185,8 +185,8 @@ if __name__ == "__main__":
                                                               or b.min.Y < board.min.Y or b.max.Y > board.max.Y):
             print("OFF THE BOARD", name)
     bad = clashes(static)
-    for g in (-G_MAX, G_MAX):
-        for px in (PX_MIN, PX_MAX):
+    for g in (-G_MAX, 0.0, G_MAX):              # corners, edge midpoints and the centre of the travel
+        for px in (PX_MIN, 0.0, PX_MAX):
             for sl in (0, 1):
                 bad += [c + ((g, px),) for c in clashes({**static, **gantry(g, px, sl), **belts(g, px)})
                         if c[0] not in static or c[1] not in static]

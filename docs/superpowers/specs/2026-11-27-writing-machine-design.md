@@ -64,7 +64,7 @@ This is a side project.
 | Base board | 600 x 580 x 12 mm MDF; the front 40 mm strip carries the electronics, out of the carriage's path |
 | Webcam | on a 20 x 20 mm aluminium mast (430 mm) and arm (about 254 mm), about 400 mm above the book; the mast foot ends 4 mm inside the back edge of the board |
 
-`hardware/assembly.py` places every part and reports overlaps with the pen at the four corners of its travel (0 clashes, 2026-11-27). The check found a deliberate 10 mm overtravel, so it works.
+`hardware/assembly.py` places every part and reports overlaps with the pen at 9 points of its travel: the corners, the edge midpoints and the centre (0 clashes, 2026-12-07). The check found a deliberate 10 mm overtravel, so it works.
 
 ## 7. Page turner (draft)
 
@@ -87,7 +87,7 @@ Builder's calls (check these):
 
 ## 8. Parts list
 
-The priced bill of materials is `BOM.csv` (2026-12-07): parts to buy now, parts to print now, and a separate "Later: page-turner" section. The artifact "Writing machine: bill of materials" is older. Each store order is above that store's free-delivery threshold, so delivery is free except for the 3Deality print order (charged by weight and pincode at checkout).
+The priced bill of materials is `BOM.csv` (2026-12-07): parts to buy now, parts to print now, and a separate "Later: page-turner" section. The artifact "Writing machine: bill of materials" is older. Each store order is above that store's free-delivery threshold, so delivery is free. You print all the printed parts yourself.
 
 ## 9. Build notes (CAD complete, 2026-11-29)
 
@@ -95,8 +95,11 @@ The priced bill of materials is `BOM.csv` (2026-12-07): parts to buy now, parts 
 - **Screws:** idler posts, pinch screws and the rub bracket holes are 2.8 mm, so an M3 screw cuts its own thread in the PLA. Idlers (6): M3 x 25. Motors, rub bracket, pinch screws: M3 x 10. Pen clamp: M3 x 25 and nut across the front ears. Base board: M4 x 20 bolts and nuts through 24 holes (each motor mount has 5: outer side, inner back, front under the rod), with no washers, so the nut fully grips under the 12 mm board (the mast foot holes have a 1 mm counterbore for this). Pen clamp bolt: head on the left, so its long end sticks out on the right, away from the rub bracket. Motor pulleys: hub up, 1 mm or more above the plate, teeth level with the belt.
 - **Electronics:** the Uno R3 with the CNC shield, the Uno Q and the XL4015 stand on printed 6 mm standoffs (M3 x 25 up through the base board), on the front strip. Left to right: Uno Q, Uno R3 (near the middle, USB and power jacks facing left), XL4015, breadboard. Each motor cable then runs under 0.9 m along the board edges; check that the motors come with 1 m cables. Mark each board's holes on the MDF and drill them.
 - **Pen guides:** 6 mm rods, 50 mm long, cut from one 300 mm rod.
+- **No home switches:** before power-on, move the pen by hand to the back-left corner and lift it. GRBL takes that point as zero.
+- **Camera view:** the gantry hides part of the book from the camera at every park position. Take two images, one with the gantry parked at the back and one at the front, and join them in software.
+- **MG996R cradle:** its floor and walls are 1.5 mm, not 2 mm, so its top stays 1 mm under the rub seat when the pen writes at the front of the page.
 - **Y rods:** the rod clamps have through bores. Set each rod end flush with the outer face of its clamp.
-- The clash check covers the pen slider at its lowest and highest positions, the pen-lift servo, the electronics on the front strip, and both belts with every idler and pulley: 0 clashes. It also reports any part that stands off the base board.
+- The clash check runs 9 gantry positions and covers the pen slider at its lowest and highest positions, the pen-lift servo, the electronics on the front strip, and both belts with every idler and pulley: 0 clashes. It also reports any part that stands off the base board.
 
 ## 10. Open
 
