@@ -87,6 +87,13 @@ def frame():
 SLIDER_Z = (-16.0, 6.0)   # pen slider centre from the rod centre: lowest (pen down on a thin book) and highest
 
 
+def rub_lever_at(px, g, up=True):
+    """The rub lever on its servo horn: up (rest) or down (pad on the page)."""
+    plate_face = -(p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2 - 6
+    hub = (px - 10, g + plate_face - 2 - 48.5 - p.SG90_TAB - 6, p.ROD_Z - 8 + p.SG90[0] / 2 - p.SG90_SHAFT)
+    return Plane(origin=hub, x_dir=(-1 if up else 1, 0, 0), z_dir=(0, -1, 0)).location * p.rub_lever()
+
+
 def gantry(g, px, slider=0):
     rz = p.ROD_Z
     out = {}
@@ -96,6 +103,12 @@ def gantry(g, px, slider=0):
     out["tensioner_B"] = Pos(px + 2 + p.TENS_GAP, g - p.BELT_Y, rz + p.H / 2) * Rot(0, 0, 180) * p.belt_tensioner("B")
     plate_face = -(p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2 - 6        # front face of the carriage plate
     out["rub_bracket"] = Pos(px - 20, g + plate_face - 2, rz - 8) * p.rub_bracket()
+    # Rub SG90 in its seat: tabs on the seat front face, shaft forward, near the upper end. Lever at rest points up.
+    B = __import__("build123d").Box
+    y_top = g + plate_face - 2 - 48.5 - p.SG90_TAB                # servo top face (the shaft side)
+    out["rub_servo"] = (Pos(px - 10, y_top + p.SG90_H / 2, rz - 8) * B(p.SG90[1], p.SG90_H, p.SG90[0])
+                        + Pos(px - 10, y_top + p.SG90_TAB - 1.25, rz - 8) * B(p.SG90[1], 2.5, 32.2))
+    out["rub_lever"] = rub_lever_at(px, g, up=True)
     out["pen_slider"] = Pos(px, g + p.PEN_Y, rz + SLIDER_Z[slider]) * p.pen_slider()
     B = __import__("build123d").Box
     y_top = g + p.PEN_Y - 5.5                                       # pen-lift servo top face (the shaft side)
@@ -156,7 +169,7 @@ HELD = {frozenset(s) for s in (("y_rod_L", "motor_mount_L"), ("y_rod_L", "idler_
                                ("x_rod_B", "y_carriage_L"), ("x_rod_B", "y_carriage_R"), ("x_rod_B", "pen_carriage"),
                                ("base_board", "open_book"), ("motor_L", "motor_mount_L"), ("motor_R", "motor_mount_R"),
                                ("pen_servo", "pen_carriage"),
-                               ("mast", "mast_foot"), ("open_book", "lifter_finger"),
+                               ("mast", "mast_foot"), ("rub_servo", "rub_bracket"), ("open_book", "lifter_finger"),
                                ("open_book", "clamp_finger_L"), ("open_book", "clamp_finger_R"), ("mast", "arm_elbow"), ("arm", "arm_elbow"), ("arm", "camera_plate"))}
 
 

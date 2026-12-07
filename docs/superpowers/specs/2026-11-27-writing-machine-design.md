@@ -74,8 +74,8 @@ The machine copies the owner's own way (video, 2026-11-27): bend the stack, rub 
 
 1. The gantry parks at the back.
 2. **Lifter** (MG90S, front right): its paddle always lies under the front-right corner of the book. It lifts the corner and bends the right-hand stack, so the sheet edges fan apart.
-3. **Rub pad** (SG90 on the pen carriage, rubber pad): the carriage moves the pad over the top sheet near the corner (x about 160-170 mm), lowers it, and moves about 10 mm toward the staples. Only the top sheet slides and lifts. This uses the CoreXY motion, so no extra motor.
-4. **Page arm** (MG996R at the staples, in front of the book): the arm rests on the left. It swings right, its finger (pointing into the book, along the shaft) slides under the lifted corner, and it swings back left with the sheet.
+3. **Rub pad** (SG90 on the pen carriage, rubber pad): the carriage moves the pad over the top sheet near the corner (pad at x 140-145 mm, pen at x 150-155 mm), lowers it, and moves about 10 mm toward the staples. Only the top sheet slides and lifts. This uses the CoreXY motion, so no extra motor.
+4. **Page arm** (MG996R at the staples, in front of the book): the gantry parks at the back again. The arm rests on the left. It swings right, its finger (pointing into the book, along the shaft) slides under the lifted corner, and it swings back left with the sheet.
 5. **Clamps** (2 x MG90S, outer page edges): their pads lift during the turn and press both outer page edges flat again before writing.
 6. The webcam checks that exactly one sheet turned (ruled lines, margin, and the page number if there is one). If the check fails, the machine stops.
 
@@ -83,6 +83,7 @@ Builder's calls (check these):
 - All turner servos lie on their side and stay under 22 mm, so the pen carriage passes over them.
 - **Full reach:** the pen travels x = -208 to +208 mm, so it reaches the margin of the left page. The rub servo sits in front of the pen, inside the carriage width, so it does not hit the front idler corners.
 - **Control:** the Uno R3 runs GRBL for the 2 motors. The Uno Q (owner's, 4 GB) runs model A, the webcam check and the page turn on its Linux side, drives all 6 servos from its STM32 side, and sends G-code to the R3 over USB. The laptop is for training and beta tests only.
+- **Swing limits (clash check, 2026-12-07):** while the lifter is up, keep the pen at x 155 mm or less, so the carriage stays left of the lifter paddle (x 184-205 mm), and keep the rub pad over the page (gantry y -85 mm or more): further forward, the X rods hit the lifter at 30-35 degrees. Park the gantry at the back before the page arm passes 145 degrees. Stop the page arm at 175 degrees: at 178 degrees it hits the lifter cradle. The clamp fingers swing up to 90 degrees freely.
 - The turner is the riskiest part. Print and test it on the real notebook before the rest is final: lifter angle, pad rubber and pressure, rub distance, and the arm finger length are all guesses.
 
 ## 8. Parts list
@@ -99,7 +100,7 @@ The priced bill of materials is `BOM.csv` (2026-12-07): parts to buy now, parts 
 - **Camera view:** the gantry hides part of the book from the camera at every park position. Take two images, one with the gantry parked at the back and one at the front, and join them in software.
 - **MG996R cradle:** its floor and walls are 1.5 mm, not 2 mm, so its top stays 1 mm under the rub seat when the pen writes at the front of the page.
 - **Y rods:** the rod clamps have through bores. Set each rod end flush with the outer face of its clamp.
-- The clash check runs 9 gantry positions and covers the pen slider at its lowest and highest positions, the pen-lift servo, the electronics on the front strip, and both belts with every idler and pulley: 0 clashes. It also reports any part that stands off the base board.
+- The clash check runs 9 gantry positions and covers the pen slider at its lowest and highest positions, the pen-lift servo, the rub servo and its lever (up), the electronics on the front strip, and both belts with every idler and pulley: 0 clashes. It also reports any part that stands off the base board.
 
 ## 10. Open
 

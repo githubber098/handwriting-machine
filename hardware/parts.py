@@ -315,8 +315,8 @@ def lifter_finger():
 
 def clamp_finger():
     """Presses the outer edge of a page flat while the machine writes. Glue a rubber foot under the pad."""
-    arm = horn_hub() + Pos(-10, 0, 0) * Box(20, 4, 8)
-    return arm + Pos(-20, 3, 0) * Box(10, 2, 12)             # pad under the arm end
+    arm = horn_hub() + Pos(-10, 0, 2) * Box(20, 4, 8)        # nothing below the hub face (z -2), so it clears the cradle
+    return arm + Pos(-20, 3, 4) * Box(10, 2, 12)             # pad under the arm end
 
 
 def page_arm():
