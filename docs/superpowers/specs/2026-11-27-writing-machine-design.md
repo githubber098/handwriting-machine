@@ -48,7 +48,7 @@ This is a side project.
 - **Motion: CoreXY.** Both motors stay on the frame, so the pen carriage is light and stops cleanly at the owner's speed changes. The pen moves over a fixed book: the book cannot move while the page turner holds it.
 - **Rails: 8 mm smooth rods with LM8UU bearings.** These are cheap and common. MGN12 linear rails are stiffer and cost more. Upgrade if the test lines show wobble.
 - **Drive: NEMA 17 motors, GT2 6 mm belts, 20-tooth pulleys, 16x microstepping:** 0.0125 mm per step.
-- **Pen lift: an SG90 servo.** It lifts a pen sleeve that slides on two 3 mm rods. When the pen is down, its own weight presses it on the paper (plus a small added weight if needed), so the pressure is the same on every stroke.
+- **Pen lift: an SG90 servo.** It sits above the top guide arm, left of the pen, shaft forward. Its horn swings in its left half-circle in front of the slider and lifts a shelf on the slider from below (fixed 2026-12-07: the first draft put the lift tab under the guide arm, out of the horn's reach). It lifts a pen sleeve that slides on two 6 mm rods. When the pen is down, its own weight presses it on the paper (plus a small added weight if needed), so the pressure is the same on every stroke.
 - **Controller: an Arduino Uno with a CNC shield, running GRBL with servo support.** The laptop sends the moves. The Uno Q can replace this later for the hackathon story.
 - **CAD as code** (build123d, in `hardware/`). Each part is a STEP file that Fusion 360 opens and edits. The whole machine is imported into the owner's Fusion 360 design "Writing machine".
 
@@ -62,7 +62,7 @@ This is a side project.
 | Rod centres | 50 mm above the base board; the pen carriage bottom is 22 mm above it, so an open book up to 12 mm thick fits |
 | Belts | stacked CoreXY: belt A 20 mm and belt B 32 mm above the rod centres |
 | Base board | 600 x 580 x 12 mm MDF; the front 40 mm strip carries the electronics, out of the carriage's path |
-| Webcam | on a 20 x 20 mm aluminium mast (430 mm) and arm (about 265 mm), about 400 mm above the book |
+| Webcam | on a 20 x 20 mm aluminium mast (430 mm) and arm (about 252 mm), about 400 mm above the book; the mast foot ends 4 mm inside the back edge of the board |
 
 `hardware/assembly.py` places every part and reports overlaps with the pen at the four corners of its travel (0 clashes, 2026-11-27). The check found a deliberate 10 mm overtravel, so it works.
 
@@ -92,10 +92,11 @@ The priced bill of materials is `BOM.csv` (2026-12-07): parts to buy now, parts 
 ## 9. Build notes (CAD complete, 2026-11-29)
 
 - **Belts (standard CoreXY, re-routed 2026-12-07):** each belt runs carriage, its Y-carriage idler, back to its motor, across the back, the idler on the other motor mount, forward to the other Y-carriage idler, carriage: about 1.6 m in one piece. Belt A (20 mm) has its motor at the back left; belt B (32 mm) has its motor at the back right. The two runs across the back cross at different heights. The old route through the front corners left belt B with no motor. The two motor mounts are different parts (`motor_mount` and `motor_mount_b`): the right one holds its motor 12 mm higher and further out. The front corners only clamp the rods. Buy one continuous 5 m belt; joined pieces do not work. Pull each belt tight with pliers, then fold its end into the clamp slot on the carriage.
-- **Screws:** idler posts, pinch screws and the rub bracket holes are 2.8 mm, so an M3 screw cuts its own thread in the PLA. Idlers (6): M3 x 25. Motors, rub bracket, pinch screws: M3 x 10. Pen clamp: M3 x 25 and nut across the front ears. Base board: M4 x 20 bolts and nuts through 18 holes.
+- **Screws:** idler posts, pinch screws and the rub bracket holes are 2.8 mm, so an M3 screw cuts its own thread in the PLA. Idlers (6): M3 x 25. Motors, rub bracket, pinch screws: M3 x 10. Pen clamp: M3 x 25 and nut across the front ears. Base board: M4 x 20 bolts and nuts through 18 holes, with no washers, so the nut fully grips under the 12 mm board (the mast foot holes have a 1 mm counterbore for this). Pen clamp bolt: head on the left, so its long end sticks out on the right, away from the rub bracket. Motor pulleys: hub up, 1 mm or more above the plate, teeth level with the belt.
 - **Electronics:** the Uno R3 with the CNC shield, the Uno Q and the XL4015 stand on printed 6 mm standoffs (M3 x 25 up through the base board), on the front strip. Mark each board's holes on the MDF and drill them.
 - **Pen guides:** 6 mm rods, 50 mm long, cut from one 300 mm rod.
-- The clash check covers the pen slider at its lowest and highest positions, the electronics on the front strip, and both belts with every idler and pulley: 0 clashes.
+- **Y rods:** the rod clamps have through bores. Set each rod end flush with the outer face of its clamp.
+- The clash check covers the pen slider at its lowest and highest positions, the pen-lift servo, the electronics on the front strip, and both belts with every idler and pulley: 0 clashes. It also reports any part that stands off the base board.
 
 ## 10. Open
 

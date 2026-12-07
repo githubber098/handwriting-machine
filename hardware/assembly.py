@@ -20,7 +20,7 @@ YC_HALF = (p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2
 G_MAX = Y_ROD / 2 - 20 - YC_HALF - GAP     # gantry travel: the rod clamps take 20 mm at each end
 PX_MAX = XR - p.YC_IN - (2 * p.LM8[1] + 2) / 2 - GAP
 PX_MIN = -PX_MAX                           # the pen reaches the left page margin too
-MAST_Y = 240.0                             # the webcam mast stands behind the gantry, between the motors
+MAST_Y = 230.0                             # the webcam mast stands behind the gantry, between the motors; its foot ends 4 mm inside the board
 MAST_H = 430.0                             # mast length: the webcam ends up about 400 mm above the book
 BOOK_Y = p.PEN_Y                           # the book centre sits under the pen when the gantry is centred
 
@@ -93,6 +93,10 @@ def gantry(g, px, slider=0):
     plate_face = -(p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2 - 6        # front face of the carriage plate
     out["rub_bracket"] = Pos(px - 20, g + plate_face - 2, rz - 8) * p.rub_bracket()
     out["pen_slider"] = Pos(px, g + p.PEN_Y, rz + SLIDER_Z[slider]) * p.pen_slider()
+    B = __import__("build123d").Box
+    y_top = g + p.PEN_Y - 5.5                                       # pen-lift servo top face (the shaft side)
+    out["pen_servo"] = (Pos(px + p.LIFT_X, y_top + p.SG90_H / 2, rz + p.LIFT_Z0 + p.SG90[0] / 2) * B(p.SG90[1], p.SG90_H, p.SG90[0])
+                        + Pos(px + p.LIFT_X, y_top + p.SG90_TAB - 1.25, rz + p.LIFT_Z0 + p.SG90[0] / 2) * B(p.SG90[1], 2.5, 32.2))
     rod_x = Rot(0, 90, 0) * Cylinder(p.ROD / 2, 2 * 250.0)
     out["x_rod_F"], out["x_rod_B"] = Pos(0, g - p.X_GAP / 2, rz) * rod_x, Pos(0, g + p.X_GAP / 2, rz) * rod_x
     return out
@@ -147,6 +151,7 @@ HELD = {frozenset(s) for s in (("y_rod_L", "motor_mount_L"), ("y_rod_L", "idler_
                                ("x_rod_F", "y_carriage_L"), ("x_rod_F", "y_carriage_R"), ("x_rod_F", "pen_carriage"),
                                ("x_rod_B", "y_carriage_L"), ("x_rod_B", "y_carriage_R"), ("x_rod_B", "pen_carriage"),
                                ("base_board", "open_book"), ("motor_L", "motor_mount_L"), ("motor_R", "motor_mount_R"),
+                               ("pen_servo", "pen_carriage"),
                                ("mast", "mast_foot"), ("open_book", "lifter_finger"),
                                ("open_book", "clamp_finger_L"), ("open_book", "clamp_finger_R"), ("mast", "arm_elbow"), ("arm", "arm_elbow"), ("arm", "camera_plate"))}
 
@@ -169,6 +174,12 @@ if __name__ == "__main__":
           f"y {BOOK_Y - G_MAX:.0f} to {BOOK_Y + G_MAX:.0f}")
     print(f"Book: x +-{PAGE[0]:.0f}, y {BOOK_Y - PAGE[1] / 2:.0f} to {BOOK_Y + PAGE[1] / 2:.0f}; "
           f"carriage bottom {p.ROD_Z + p.CARRIAGE_LOW:.1f} mm above the board, book top {BOOK_T:.0f}")
+    board = static["base_board"].bounding_box()
+    for name, s in static.items():                 # everything that stands on the board must stay on it
+        b = s.bounding_box()
+        if abs(b.min.Z) < 0.01 and name != "base_board" and (b.min.X < board.min.X or b.max.X > board.max.X
+                                                              or b.min.Y < board.min.Y or b.max.Y > board.max.Y):
+            print("OFF THE BOARD", name)
     bad = clashes(static)
     for g in (-G_MAX, G_MAX):
         for px in (PX_MIN, PX_MAX):

@@ -23,6 +23,11 @@ M3 = 3.4              # clearance hole for M3
 M3_TAP = 2.8          # an M3 screw cuts its own thread in a PLA hole this size
 NEMA = (42.3, 31.0, 22.5, 48.0)  # NEMA 17 face, hole spacing, boss diameter, body length
 SG90 = (23.0, 12.5, 27.5)  # SG90 body length, width, tab hole spacing
+SG90_H = 22.7         # SG90 body height (the shaft side is the top)
+SG90_TAB = 6.8        # SG90 mounting tabs: their back face is this far below the top face
+SG90_SHAFT = 5.9      # SG90 shaft centre from the near end of the body
+LIFT_X = -15.5        # pen-lift servo shaft, from the pen axis (left of the pen)
+LIFT_R = 14.0         # pen-lift horn: shaft to the tip that lifts the shelf
 PEN_D = 9.6           # Pilot V7 cartridge system: grip diameter, where the clamp holds it (JetPens)
 PEN_MAX = 12.0        # widest part of the barrel, which must pass the top arm (JetPens)
 GUIDE_X = 11.5        # guide rods left and right of the pen
@@ -98,27 +103,39 @@ def pen_carriage():
             arm -= bore_z(GUIDE + PRESS, 6, x=x, y=PEN_Y, z=z)
         arm -= bore_z(PEN_MAX + 1, 6, y=PEN_Y, z=z)  # the pen passes through both arms
         body += arm
-    # SG90 seat on the top arm, horn over the slider
-    seat = Pos(-24, plate_y - 10, H / 2 + 12) * Box(SG90[1] + 6, 14, 12)
-    seat -= Pos(-24, plate_y - 10, H / 2 + 12) * Box(SG90[1] + 0.4, 15, 8)
-    body += seat
-    return body
+    # Pen-lift SG90 above the top arm, shaft pointing forward (-y), body along z. Its horn swings in front of the
+    # slider (left half only) and lifts the slider's shelf. The seat plate stays 1 mm clear of the pen barrel.
+    sx, z0 = LIFT_X, LIFT_Z0
+    y_tab = PEN_Y - 5.5 + SG90_TAB                       # back face of the servo tabs = front face of the seat plate
+    plate = box(-L / 2, -7, y_tab, y_tab + 4, top, z0 + SG90[0] + 5)
+    plate -= box(sx - SG90[1] / 2 - 0.2, sx + SG90[1] / 2 + 0.2, y_tab - 1, y_tab + 5, z0 - 0.2, z0 + SG90[0] + 0.2)
+    zc = z0 + SG90[0] / 2
+    for z in (zc - SG90[2] / 2, zc + SG90[2] / 2):   # self-tapping screws through the servo tabs
+        plate -= bore_y(2.2, 10, x=sx, y=y_tab + 2, z=z)
+    rib = box(-L / 2, -L / 2 + 3, y_tab + 4, plate_y + 3, top, z0 + SG90[0] / 2)   # back to the carriage plate
+    return body + plate + rib
 
 
 PEN_Y = -(X_GAP + LM8[0] + 2 * WALL) / 2 - 3 - 14   # pen axis from the carriage centre line
+LIFT_Z0 = H / 2 + 11.5                               # pen-lift servo body bottom, from the rod centre: tabs clear the arm
+LIFT_SHAFT_Z = LIFT_Z0 + SG90_SHAFT                  # horn centre height, from the rod centre
+SHELF_Z = 31.4        # bottom of the lift shelf above the slider centre: 0.5 mm over the resting horn at the lowest slider
 CARRIAGE_LOW = -H / 2 - 14 - 2.5                     # lowest point of the pen carriage, from the rod centre
 
 
 def pen_slider():
     """Holds the pen. Slides on the two guide rods; its own weight presses the pen on the paper.
-    An M3 x 25 bolt and nut across the two front ears squeeze the split and clamp the pen."""
+    An M3 x 25 bolt and nut across the two front ears squeeze the split and clamp the pen. Put the head on the left:
+    the long end then sticks out on the right, away from the rub bracket.
+    A finger in front, right of the horn, carries a shelf that the pen-lift horn lifts from below."""
     body = Box(34, 16, 14) + Pos(0, -10.5, 0) * Box(12, 5, 14)   # clamp ears in front
     for x in (-GUIDE_X, GUIDE_X):
         body -= bore_z(GUIDE + SLIDE, 15, x=x)
     body -= bore_z(PEN_D + PRESS, 15)
     body -= Pos(0, -8.5, 0) * Box(1.5, 9.5, 15)          # split from the pen hole through the ears
     body -= bore_x(M3, 13, y=-10.5, z=0)                 # clamp bolt across the ears
-    body += Pos(0, 9.25, 5) * Box(12, 2.5, 4)            # tab the servo horn lifts (0.5 mm clear of the carriage plate)
+    body += box(-11, -7, -12.5, -6, 3.5, SHELF_Z + 3)   # finger, 2.5 mm right of the hanging horn, above the clamp bolt head
+    body += box(LIFT_X - LIFT_R - 2, -7, -12.5, -7.5, SHELF_Z, SHELF_Z + 3)  # shelf over the horn's left half-circle
     body += Pos(0, 9.25, -3) * Box(10, 2.5, 6)           # pocket wall for an added weight (coins, nuts)
     return body
 
@@ -169,7 +186,7 @@ def motor_mount(belt="A"):
             plate -= bore_z(M3, 7, mx + sx * spacing / 2, my + sy * spacing / 2, plate_top - 2.5)
     floor = -ROD_Z
     walls = box(x0, x0 + WALL, y0, y1, floor, plate_top - 5) + box(x0, x1, y1 - WALL, y1, floor, plate_top - 5)
-    clamp = box(min(-12, x0), 20, -20, y0, floor, 8) - bore_y(ROD + PRESS, 19, y=-10.5)  # reaches the outer wall
+    clamp = box(min(-12, x0), 20, -20, y0, floor, 8) - bore_y(ROD + PRESS, 22, y=-10)   # through: rod end flush at y = 0  # reaches the outer wall
     if belt == "A":
         other = idler_post(B_X, -10, BELTS[1], 8)      # belt B turns here, above the plate
     else:
@@ -186,7 +203,7 @@ def idler_corner():
     Origin: the front end of the Y rod (the rod runs toward +y).
     """
     floor = -ROD_Z
-    body = box(-12, 20, -2, 20, floor, 8) - bore_y(ROD + PRESS, 19, y=10.5)
+    body = box(-12, 20, -2, 20, floor, 8) - bore_y(ROD + PRESS, 24, y=9)   # through: rod end flush at y = 0
     feet = box(-24, -12, -2, 20, floor, floor + 4) - bore_z(4.5, 5, -18, 9, floor + 2)
     return body + feet
 
@@ -197,7 +214,7 @@ def mast_foot():
     base -= Pos(0, 0, 20) * Box(20.4, 20.4, 30)
     for x in (-22, 22):
         for y in (-22, 22):
-            base -= bore_z(4.5, 6, x, y)
+            base -= bore_z(4.5, 6, x, y) + bore_z(9, 2, x, y, 2.5)   # 1 mm counterbore: 4 mm under the head
     base -= bore_x(M3_TAP, 32, z=25)  # pinch screw (M3 x 10)
     return base
 
