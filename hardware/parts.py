@@ -85,12 +85,18 @@ def pen_carriage():
     for y in (-X_GAP / 2, X_GAP / 2):
         body -= bore_x(LM8[0] + PRESS, L + 1, y=y)
         body -= bore_x(ROD + 2, L + 1, y=y)  # the rod passes the bearing ends freely
-    # Belt clamps: a post at each X end per belt; the belt end folds down into the open slot
+    # Belt clamps: a post at each X end per belt; the belt end folds down into the open slot. Belt A ends in a
+    # tensioner block on the left (its left post only guides it), belt B on the right (see belt_tensioner).
     for y, belt in ((BELT_Y, BELTS[0]), (-BELT_Y, BELTS[1])):
         for x in (-L / 2 + 5, L / 2 - 5):
             body += box(x - 4, x + 4, y - 5, y + 5, H / 2, belt + 5)
             body -= box(x - 5, x + 5, y - 1.1, y + 1.1, belt - 4, belt + 6)
-    # Pen lift: a front plate with two arms that hold the 3 mm guide rods
+    # Tensioner anchor in the middle: an M3 x 25 screw per belt (head on the far side) pulls its block toward it
+    body += box(-2, 2, -BELT_Y - 6, BELT_Y + 6, H / 2, H / 2 + TENS_Z + 3.5)
+    for y, x in ((BELT_Y + TENS_Y, -L / 2 + 5), (-BELT_Y - TENS_Y, L / 2 - 5)):
+        body -= bore_x(M3, 5, y=y, z=H / 2 + TENS_Z)
+        body -= bore_x(4.0, 10, x=x, y=y, z=H / 2 + TENS_Z)   # room in the guide post for the screw end
+    # Pen lift: a front plate with two arms that hold the 6 mm guide rods
     plate_y = -W / 2 - 3
     arms = (H / 2 + 4, -H / 2 - 14)  # z of the top and bottom arm centres; each arm is 5 thick
     top, bottom = arms[0] + 2.5, arms[1] - 2.5
@@ -121,6 +127,22 @@ LIFT_Z0 = H / 2 + 11.5                               # pen-lift servo body botto
 LIFT_SHAFT_Z = LIFT_Z0 + SG90_SHAFT                  # horn centre height, from the rod centre
 SHELF_Z = 31.4        # bottom of the lift shelf above the slider centre: 0.5 mm over the resting horn at the lowest slider
 CARRIAGE_LOW = -H / 2 - 14 - 2.5                     # lowest point of the pen carriage, from the rod centre
+
+
+TENS_Y = 3.5          # tensioner screw: this far outward from its belt
+TENS_Z = 3.5          # tensioner screw: this far above the pen carriage top
+TENS_GAP = 5.0        # tensioner travel: gap from the block to the anchor at the start
+
+
+def belt_tensioner(belt="A"):
+    """Holds one belt end on the pen carriage top. The belt passes the guide post and folds into the open slot, as
+    at a clamp post. An M3 x 25 screw through the middle anchor threads into the block and pulls it (and the belt)
+    tight: up to TENS_GAP mm of travel. Origin: the face toward the anchor, on the carriage top under the belt.
+    Belt A: block left of the anchor, as drawn. Belt B: turned 180 degrees about z (assembly.py)."""
+    belt_z = BELTS[0 if belt == "A" else 1] - H / 2
+    block = box(-8, 0, -6, 6, 0, belt_z + 5)
+    block -= box(-9, 1, -1.1, 1.1, belt_z - 4, belt_z + 6)
+    return block - bore_x(M3_TAP, 9, x=-4, y=TENS_Y, z=TENS_Z)
 
 
 def pen_slider():
@@ -191,9 +213,13 @@ def motor_mount(belt="A"):
         other = idler_post(B_X, -10, BELTS[1], 8)      # belt B turns here, above the plate
     else:
         other = idler_post(IDLER_X, -14, BELTS[0], 8)  # belt A turns here, 5 mm in front of the raised plate
+    # Feet on three sides (M4 bolts through the base board): outer (2), inner back (1), front under the rod (2),
+    # so belt tension cannot tip the tower
     feet = box(x0 - 12, x0, y0, y1, floor, floor + 4)
-    for y in (y0 + 8, y1 - 8):
-        feet -= bore_z(4.5, 5, x0 - 6, y, floor + 2)  # wood screws into the base board
+    feet += box(x1 - 4, x1 + 12, y1 - 14, y1, floor, floor + 4)
+    feet += box(min(-12, x0), 20, -32, -20, floor, floor + 4)
+    for x, y in ((x0 - 6, y0 + 8), (x0 - 6, y1 - 8), (x1 + 6, y1 - 7), (min(-12, x0) + 6, -26), (14, -26)):
+        feet -= bore_z(4.5, 5, x, y, floor + 2)
     return plate + walls + clamp + other + feet
 
 
@@ -329,6 +355,7 @@ PARTS = {"pen_carriage": pen_carriage, "pen_slider": pen_slider, "y_carriage": y
          "cradle_mg90s": lambda: servo_cradle(MG90S), "cradle_mg996r": lambda: servo_cradle(MG996R),
          "lifter_finger": lifter_finger, "clamp_finger": clamp_finger, "page_arm": page_arm,
          "rub_bracket": rub_bracket, "rub_lever": rub_lever,
+         "belt_tensioner_a": belt_tensioner, "belt_tensioner_b": lambda: belt_tensioner("B"),
          "board_standoff": board_standoff}
 
 if __name__ == "__main__":
@@ -349,6 +376,7 @@ if __name__ == "__main__":
                     (1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
                     (1, "motor_mount_left_belt_a", motor_mount), (1, "motor_mount_right_belt_b", right(lambda: motor_mount("B"))),
                     (1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner)),
+                    (1, "belt_tensioner_a", belt_tensioner), (1, "belt_tensioner_b", lambda: belt_tensioner("B")),
                     (1, "mast_foot", mast_foot), (1, "arm_elbow", arm_elbow), (1, "camera_plate", camera_plate),
                     (12, "board_standoff", board_standoff)],
             "later": [(3, "cradle_mg90s", PARTS["cradle_mg90s"]), (1, "cradle_mg996r", PARTS["cradle_mg996r"]),

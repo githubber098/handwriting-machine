@@ -17,15 +17,15 @@ Buy now,"GT2 20T pulley, 5 mm bore",1,56,https://robu.in/product/gt2-6mm-belt-wi
 Buy now,"GT2 6 mm belt, 5 m in one piece, with one 20T pulley",1,682,https://robu.in/product-category/timing-belt-and-pulley/,Robu,Link is a category page: find the 5 m belt there
 Buy now,"20 x 20 aluminium extrusion, 750 mm",1,379,https://robu.in/product-category/aluminum-extrusion-profile/,Robu,"Cut a 430 mm mast and a 254 mm arm. Link is a category page"
 Buy now,"M3 x 10 mm bolt set, 25",1,78,https://robu.in/product/easymech-m3-x-10mm-chhd-bolt-nut-and-washer-set-25-pcs/,Robu,"Motors 8, pinch screws 4; rub bracket 2 later"
-Buy now,"M3 x 25 mm bolt and nut set, 20",1,78,https://robu.in/product/easymech-m3-x-25mm-chhd-bolt-nut-and-washer-set-20pcs/,Robu,"Single idlers 6, pen clamp 1, board standoffs 12"
-Buy now,"M4 x 20 mm bolt and nut set, 20",1,49,https://robu.in/product/easymech-m4-x-20mm-chhd-bolt-nut-and-washer-set-20pcs/,Robu,"Base board: 10 holes now, 8 more for the page-turner cradles later. Use no washers, so the nut fully grips"
+Buy now,"M3 x 25 mm bolt and nut set, 20",2,78,https://robu.in/product/easymech-m3-x-25mm-chhd-bolt-nut-and-washer-set-20pcs/,Robu,"Idlers 6, pen clamp 1, belt tensioners 2, board standoffs 12: 21, so 2 sets"
+Buy now,"M4 x 20 mm bolt and nut set, 20",2,49,https://robu.in/product/easymech-m4-x-20mm-chhd-bolt-nut-and-washer-set-20pcs/,Robu,"Base board: 16 holes now (5 per motor mount), 8 more for the page-turner cradles later: 2 sets. Use no washers, so the nut fully grips"
 Buy now,"GT2 20T toothed idler, 3 mm bore",6,72.13,https://roboticsdna.in/product/20teeth-perlin-pulley-gt2-with-teeth-3mm-bore-for-belt-6mm-idler-wheel/,RoboticsDNA,"Was 8. Belts re-routed: 2 per Y carriage, 1 per motor mount. The front corners have no idlers now"
 Buy now,SG90 servo,1,108.99,https://roboticsdna.in/product/servo-motor-sg-90/,RoboticsDNA,Pen lift
 Buy now,"PLA+ filament, 1.75 mm, 1 kg",1,866.07,https://roboticsdna.in/product/pla-yellow-1-75mm-1kg/,RoboticsDNA,"Added: you print the parts now. Core parts about 380 g, page-turner parts about 45 g, the rest for fit tests"
 Buy now,USB-C OTG cable,1,158,https://roboticsdna.in/product/usb-type-c-otg-cable/,RoboticsDNA,Hub to Uno Q
 Buy now,"Servo extension, 100 cm",1,73.16,https://zbotic.in/product/jr-male-to-futaba-female-servo-extension-wire-100cm/,Zbotic,Pen lift servo on the moving carriage. Price not checked again
 Buy now,"MDF base board, 12 mm, cut to 600 x 580 mm",1,146,https://www.particleboard.co.in/mdf-boards.html,Local timber shop,"3.75 sq ft at 39 per sq ft. Keep this size: the page-turner cradles fit on it"
-Print now,"Printed parts, core (23 parts: pen carriage, pen slider, 2 Y carriages, 2 motor mounts (left belt A, right belt B: not mirror copies), 2 idler corners, mast foot, arm elbow, camera plate, 12 board standoffs)",23,0,,Own 3D printer,"From hardware/out/print/now. Replaces the 3Deality order and its delivery. Print a fit test first (PRESS, SLIDE, M3_TAP)"
+Print now,"Printed parts, core (25 parts: pen carriage, pen slider, 2 belt tensioners, 2 Y carriages, 2 motor mounts (left belt A, right belt B: not mirror copies), 2 idler corners, mast foot, arm elbow, camera plate, 12 board standoffs)",25,0,,Own 3D printer,"From hardware/out/print/now. Replaces the 3Deality order and its delivery. Print a fit test first (PRESS, SLIDE, M3_TAP)"
 "Later: page-turner",MG90S metal gear servo,1,159,https://robocraze.com/products/mg90s-servo-motor,Robocraze,Lifter
 "Later: page-turner","MG996R metal gear servo, 180 degrees",1,399,https://robocraze.com/products/mg996r-servo-motor,Robocraze,Page arm
 "Later: page-turner",SG90 servo,3,108.99,https://roboticsdna.in/product/servo-motor-sg-90/,RoboticsDNA,"Rub pad and 2 clamps. Fits the MG90S cradle"
