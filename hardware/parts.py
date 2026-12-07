@@ -229,8 +229,8 @@ def idler_corner():
     Origin: the front end of the Y rod (the rod runs toward +y).
     """
     floor = -ROD_Z
-    body = box(-12, 20, -2, 20, floor, 8) - bore_y(ROD + PRESS, 24, y=9)   # through: rod end flush at y = 0
-    feet = box(-24, -12, -2, 20, floor, floor + 4) - bore_z(4.5, 5, -18, 9, floor + 2)
+    body = box(-12, 20, 0, 20, floor, 8) - bore_y(ROD + PRESS, 22, y=10)   # through: rod end flush with the front face
+    feet = box(-24, -12, 0, 20, floor, floor + 4) - bore_z(4.5, 5, -18, 10, floor + 2)
     return body + feet
 
 
@@ -255,10 +255,30 @@ def arm_elbow():
 
 
 def camera_plate():
-    """Slides on the front end of the arm. The webcam screws to it (1/4 inch tripod screw) or clips on."""
+    """Slides on the front end of the arm. The webcam hangs under the plate in front of the arm: a 1/4 inch tripod
+    screw goes down through the hole (its head stays clear of the arm), or the webcam clips on the plate edge."""
     body = Box(30, 30, 30) - Box(20.4, 31, 20.4) - bore_z(M3_TAP, 32, x=0)   # pinch screw (M3 x 10)
-    body += Pos(0, 0, -20) * Box(50, 30, 10)
-    body -= bore_z(6.5, 11, z=-20)
+    body += Pos(0, -12.5, -20) * Box(50, 55, 10)
+    body -= bore_z(6.5, 11, y=CAM_Y, z=-20)
+    return body
+
+
+CAM_Y = -27.5         # tripod hole: this far in front of the camera plate centre, past the arm socket
+
+
+def fit_test():
+    """Print this first. One 8 mm thick strip with every fit the machine uses, left to right:
+    LM8UU bearing (press), 8 mm rod (press), pen grip (press), 6 mm rod (press), 6 mm rod (slide), M3 clearance,
+    M3 self-tap, servo self-tap screw, and a 20 x 20 extrusion socket."""
+    holes = [LM8[0] + PRESS, ROD + PRESS, PEN_D + PRESS, GUIDE + PRESS, GUIDE + SLIDE, M3, M3_TAP, 2.2]
+    x, body = 0.0, None
+    for d in holes:
+        x += d / 2 + 4
+        cell = Pos(x, 0, 0) * Box(d + 8, 28, 8) - bore_z(d, 9, x=x)
+        body = cell if body is None else body + cell
+        x += d / 2 + 4
+    x += 14.2
+    body += Pos(x, 0, 0) * Box(28.4, 28, 8) - Pos(x, 0, 0) * Box(20.4, 20.4, 9)
     return body
 
 
@@ -359,7 +379,7 @@ PARTS = {"pen_carriage": pen_carriage, "pen_slider": pen_slider, "y_carriage": y
          "lifter_finger": lifter_finger, "clamp_finger": clamp_finger, "page_arm": page_arm,
          "rub_bracket": rub_bracket, "rub_lever": rub_lever,
          "belt_tensioner_a": belt_tensioner, "belt_tensioner_b": lambda: belt_tensioner("B"),
-         "board_standoff": board_standoff}
+         "board_standoff": board_standoff, "fit_test": fit_test}
 
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
@@ -375,7 +395,8 @@ if __name__ == "__main__":
     from build123d import Plane, mirror
     import shutil
     right = lambda make: lambda: mirror(make(), Plane.YZ)
-    sets = {"now": [(1, "pen_carriage", pen_carriage), (1, "pen_slider", pen_slider),
+    sets = {"first": [(1, "fit_test", fit_test)],
+            "now": [(1, "pen_carriage", pen_carriage), (1, "pen_slider", pen_slider),
                     (1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
                     (1, "motor_mount_left_belt_a", motor_mount), (1, "motor_mount_right_belt_b", right(lambda: motor_mount("B"))),
                     (1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner)),

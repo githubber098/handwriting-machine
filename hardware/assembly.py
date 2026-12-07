@@ -7,7 +7,7 @@ Run: uv run --no-project --python 3.12 --with build123d python hardware/assembly
 """
 from itertools import combinations
 
-from build123d import Compound, Cylinder, Plane, Pos, Rot, export_step, mirror
+from build123d import Compound, Cone, Cylinder, Plane, Pos, Rot, export_step, mirror
 
 import parts as p
 
@@ -48,9 +48,10 @@ def frame():
     out["mast_foot"] = Pos(0, MAST_Y, 2.5) * p.mast_foot()
     out["mast"] = Pos(0, MAST_Y, 5 + MAST_H / 2) * B(20, 20, MAST_H)                    # bought extrusion
     out["arm_elbow"] = Pos(0, MAST_Y, MAST_H + 5) * p.arm_elbow()
-    arm_len = MAST_Y - 25 - BOOK_Y
+    plate_y = BOOK_Y - p.CAM_Y                    # the tripod hole (the webcam) is over the book centre
+    arm_len = MAST_Y - 25 - (plate_y - 10)       # the arm ends 10 mm past the pinch screw, inside the plate
     out["arm"] = Pos(0, MAST_Y - 25 - arm_len / 2, MAST_H + 5) * B(20, arm_len, 20)     # bought extrusion
-    out["camera_plate"] = Pos(0, BOOK_Y, MAST_H + 5) * p.camera_plate()
+    out["camera_plate"] = Pos(0, plate_y, MAST_H + 5) * p.camera_plate()
     # Page turner, at rest. A finger is placed with a Plane: z along the servo shaft, x opposite to the arm,
     # so local +y (the "down" side of the arm) points down.
     def finger(shape, hub, shaft, arm, tilt_deg=0.0):
@@ -74,11 +75,11 @@ def frame():
     B2 = __import__("build123d").Box
     fy = -316 + 4                                   # 4 mm in from the front edge of the base board
     # The Uno R3 sits near the middle, so each motor cable (along the board edges) is under 0.9 m.
-    # Its USB-B and power jacks face left, into the 90 mm gap before the Uno Q.
+    # Its USB-B and power jacks face left. The Uno Q sits next to the XL4015: its 5 V wires stay short.
     out["uno_r3_cnc_shield"] = Pos(40, fy + 26.7, 16.5) * B2(68.6, 53.4, 33)   # drivers and heat sinks on top
-    out["uno_q"] = Pos(-155, fy + 26.7, 10.5) * B2(68.6, 53.4, 21)
-    out["xl4015_buck"] = Pos(140, fy + 11.5, 10.5) * B2(54, 23, 21)
-    out["breadboard"] = Pos(210, fy + 17.5, 4.5) * B2(45, 35, 9)
+    out["xl4015_buck"] = Pos(112, fy + 11.5, 10.5) * B2(54, 23, 21)
+    out["uno_q"] = Pos(184, fy + 26.7, 10.5) * B2(68.6, 53.4, 21)
+    out["breadboard"] = Pos(254, fy + 17.5, 4.5) * B2(45, 35, 9)
     rod_y = Rot(90, 0, 0) * Cylinder(p.ROD / 2, Y_ROD)
     out["y_rod_L"], out["y_rod_R"] = Pos(-XR, 0, rz) * rod_y, Pos(XR, 0, rz) * rod_y
     return out
@@ -110,6 +111,10 @@ def gantry(g, px, slider=0):
                         + Pos(px - 10, y_top + p.SG90_TAB - 1.25, rz - 8) * B(p.SG90[1], 2.5, 32.2))
     out["rub_lever"] = rub_lever_at(px, g, up=True)
     out["pen_slider"] = Pos(px, g + p.PEN_Y, rz + SLIDER_Z[slider]) * p.pen_slider()
+    # The pen, 150 mm: a 20 mm cone to the tip, then the 12 mm barrel. The tip is on the board when the slider is lowest.
+    tip = rz + SLIDER_Z[slider] - (rz + SLIDER_Z[0])
+    out["pen"] = (Pos(px, g + p.PEN_Y, tip + 10) * Cone(0.5, p.PEN_MAX / 2, 20)
+                  + Pos(px, g + p.PEN_Y, tip + 85) * Cylinder(p.PEN_MAX / 2, 130))
     B = __import__("build123d").Box
     y_top = g + p.PEN_Y - 5.5                                       # pen-lift servo top face (the shaft side)
     out["pen_servo"] = (Pos(px + p.LIFT_X, y_top + p.SG90_H / 2, rz + p.LIFT_Z0 + p.SG90[0] / 2) * B(p.SG90[1], p.SG90_H, p.SG90[0])
@@ -169,7 +174,7 @@ HELD = {frozenset(s) for s in (("y_rod_L", "motor_mount_L"), ("y_rod_L", "idler_
                                ("x_rod_B", "y_carriage_L"), ("x_rod_B", "y_carriage_R"), ("x_rod_B", "pen_carriage"),
                                ("base_board", "open_book"), ("motor_L", "motor_mount_L"), ("motor_R", "motor_mount_R"),
                                ("pen_servo", "pen_carriage"),
-                               ("mast", "mast_foot"), ("rub_servo", "rub_bracket"), ("open_book", "lifter_finger"),
+                               ("mast", "mast_foot"), ("rub_servo", "rub_bracket"), ("pen", "pen_slider"), ("pen", "open_book"), ("open_book", "lifter_finger"),
                                ("open_book", "clamp_finger_L"), ("open_book", "clamp_finger_R"), ("mast", "arm_elbow"), ("arm", "arm_elbow"), ("arm", "camera_plate"))}
 
 
@@ -201,8 +206,24 @@ if __name__ == "__main__":
     for g in (-G_MAX, 0.0, G_MAX):              # corners, edge midpoints and the centre of the travel
         for px in (PX_MIN, 0.0, PX_MAX):
             for sl in (0, 1):
+                off_page = abs(g + p.PEN_Y - BOOK_Y) > PAGE[1] / 2      # the pen goes down only over the page
+                in_clamp = abs(px) > 196 and abs(g) < 26                    # no-write zone under the clamp pads (spec 7)
                 bad += [c + ((g, px),) for c in clashes({**static, **gantry(g, px, sl), **belts(g, px)})
-                        if c[0] not in static or c[1] not in static]
+                        if (c[0] not in static or c[1] not in static)
+                        and not (sl == 0 and (off_page or in_clamp) and "pen" in c[:2])]
+    # Turner swings, inside the limits in the spec (section 7): (finger, shaft axis, turn per step, steps, gantry (y, x))
+    from build123d import Axis
+    zl, za, front = p.shaft_z(p.MG90S), p.shaft_z(p.MG996R, **p.MG996R_FIT), BOOK_Y - PAGE[1] / 2
+    swings = [("page_arm", Axis((0, -201, za), (0, 1, 0)), 5, 35, (G_MAX, 0.0)),
+              ("lifter_finger", Axis((194.5, front - 26, zl), (1, 0, 0)), 5, 18, (-85.0, 155.0)),
+              ("lifter_finger", Axis((194.5, front - 26, zl), (1, 0, 0)), 5, 18, (G_MAX, 155.0)),
+              ("clamp_finger_R", Axis((212.5, BOOK_Y, zl), (-1, 0, 0)), 10, 9, (G_MAX, 0.0)),
+              ("clamp_finger_L", Axis((-212.5, BOOK_Y, zl), (1, 0, 0)), -10, 9, (G_MAX, 0.0))]
+    for name, axis, step, n, (g, px) in swings:
+        others = {k: v for k, v in {**static, **gantry(g, px), **belts(g, px)}.items() if k not in (name, "open_book")}
+        for i in range(1, n + 1):
+            bad += [c + ((name, i * step),) for c in clashes({name: static[name].rotate(axis, i * step), **others})
+                    if name in c[:2]]
     for c in sorted(set(bad)):
         print("CLASH", *c)
     print(f"{len(set(bad))} clashes")
