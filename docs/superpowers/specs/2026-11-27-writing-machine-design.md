@@ -87,15 +87,15 @@ Builder's calls (check these):
 
 ## 8. Parts list
 
-The priced bill of materials is the artifact "Writing machine: bill of materials". Each store order is above that store's free-delivery threshold, so delivery is free except for the 3Deality print order (charged by weight and pincode at checkout).
+The priced bill of materials is `BOM.csv` (2026-12-07): parts to buy now, parts to print now, and a separate "Later: page-turner" section. The artifact "Writing machine: bill of materials" is older. Each store order is above that store's free-delivery threshold, so delivery is free except for the 3Deality print order (charged by weight and pincode at checkout).
 
 ## 9. Build notes (CAD complete, 2026-11-29)
 
-- **Belts:** each belt runs carriage, Y-carriage idler, front corner, front corner, motor, Y-carriage idler, carriage: about 1.9 m in one piece. Buy one continuous 5 m belt; joined pieces do not work. Pull each belt tight with pliers, then fold its end into the clamp slot on the carriage.
-- **Screws:** idler posts, pinch screws and the rub bracket holes are 2.8 mm, so an M3 screw cuts its own thread in the PLA. Single idlers: M3 x 25. Stacked idlers on the front corners: M3 x 40 with a printed 3 mm spacer between them. Motors, rub bracket, pinch screws: M3 x 10. Pen clamp: M3 x 25 and nut across the front ears. Base board: M4 x 20 bolts and nuts through 18 holes.
+- **Belts (standard CoreXY, re-routed 2026-12-07):** each belt runs carriage, its Y-carriage idler, back to its motor, across the back, the idler on the other motor mount, forward to the other Y-carriage idler, carriage: about 1.6 m in one piece. Belt A (20 mm) has its motor at the back left; belt B (32 mm) has its motor at the back right. The two runs across the back cross at different heights. The old route through the front corners left belt B with no motor. The two motor mounts are different parts (`motor_mount` and `motor_mount_b`): the right one holds its motor 12 mm higher and further out. The front corners only clamp the rods. Buy one continuous 5 m belt; joined pieces do not work. Pull each belt tight with pliers, then fold its end into the clamp slot on the carriage.
+- **Screws:** idler posts, pinch screws and the rub bracket holes are 2.8 mm, so an M3 screw cuts its own thread in the PLA. Idlers (6): M3 x 25. Motors, rub bracket, pinch screws: M3 x 10. Pen clamp: M3 x 25 and nut across the front ears. Base board: M4 x 20 bolts and nuts through 18 holes.
 - **Electronics:** the Uno R3 with the CNC shield, the Uno Q and the XL4015 stand on printed 6 mm standoffs (M3 x 25 up through the base board), on the front strip. Mark each board's holes on the MDF and drill them.
 - **Pen guides:** 6 mm rods, 50 mm long, cut from one 300 mm rod.
-- The clash check covers the pen slider at its lowest and highest positions and the electronics on the front strip: 0 clashes.
+- The clash check covers the pen slider at its lowest and highest positions, the electronics on the front strip, and both belts with every idler and pulley: 0 clashes.
 
 ## 10. Open
 

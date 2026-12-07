@@ -40,7 +40,8 @@ H = LM8[0] + 2 * WALL  # height of every bearing block; its top is at z = H / 2
 BELTS = (20.0, 32.0)  # belt A and belt B centre heights above the rod centres (stacked CoreXY)
 BELT_Y = 6.0          # each belt meets the pen carriage this far from its centre line (A at +y, B at -y)
 PULLEY_R = 6.4        # GT2 20-tooth pulley and idler pitch radius
-IDLER_X = 12.0        # idlers and motor pulleys sit this far inward from the Y rod axis
+IDLER_X = 12.0        # belt A idlers and the belt A motor pulley sit this far inward from the Y rod axis
+B_X = -1.0            # belt B idlers and the belt B motor pulley: here, so their posts clear the belt A idlers
 YC_IN = 26.0          # inner face of a Y carriage, from the Y rod axis
 X_ROD_IN = 16.0       # how far an X rod goes into a Y carriage
 
@@ -124,6 +125,7 @@ def pen_slider():
 
 def y_carriage():
     """Left side; the right one is mirrored. Rides a Y rod on two LM8UU, holds the X rod ends, carries two idlers.
+    Both idlers send their belt back, toward the motor mounts (standard CoreXY).
 
     Origin: on the Y rod axis, midway between the X rods.
     """
@@ -133,24 +135,32 @@ def y_carriage():
     body -= bore_y(ROD + 2, L + 1)
     for y in (-X_GAP / 2, X_GAP / 2):  # X rod ends: blind press-fit bores from the inner face
         body -= bore_x(ROD + PRESS, X_ROD_IN + 1, x=YC_IN - X_ROD_IN / 2 + 0.5, y=y)
-    # Idlers turn each belt from along Y to along X; the belt leaves on the idler's inner side at y = +-BELT_Y
+    # Each idler turns its belt from along X (at y = +-BELT_Y, to the pen carriage) to along +Y, on its outer side
     body += idler_post(IDLER_X, BELT_Y + PULLEY_R, BELTS[0], H / 2)
-    body += idler_post(IDLER_X, -BELT_Y - PULLEY_R, BELTS[1], H / 2)
+    body += idler_post(B_X, -BELT_Y + PULLEY_R, BELTS[1], H / 2)
     return body
 
 
 MOTOR_Y = 25.0        # motor axis behind the back end of the Y rod
 
 
-def motor_mount():
-    """Back left; the right one is mirrored. Clamps the back end of the Y rod and holds a NEMA 17 under a plate,
-    shaft up, with the pulley at belt A height. The idler for the other belt sits on the rod clamp.
+def motor_axis(belt):
+    """x of the motor shaft from the Y rod axis, and the plate top (the pulley hub sits on it, its teeth 8 mm higher)."""
+    return (IDLER_X, BELTS[0] - 8) if belt == "A" else (B_X, BELTS[1] - 8)
+
+
+def motor_mount(belt="A"):
+    """Clamps the back end of the Y rod and holds a NEMA 17 under a plate, shaft up, with its pulley at the height
+    of its belt. The idler for the other belt sits on the rod clamp. Belt A: back left. Belt B: back right
+    (assembly.py mirrors it); its plate is 12 mm higher and its motor sits further out.
+    Each belt runs: pen carriage, its Y carriage idler, its motor, across the back, the other side's idler on the
+    rod clamp, the other Y carriage idler, pen carriage.
 
     Origin: the back end of the Y rod (the rod runs toward -y).
     """
     face, spacing, boss, length = NEMA
-    plate_top = BELTS[0] - 8          # the pulley hub sits on the plate, its teeth at belt A height
-    mx, my = IDLER_X, MOTOR_Y
+    mx, plate_top = motor_axis(belt)
+    my = MOTOR_Y
     x0, x1, y0, y1 = mx - face / 2 - WALL, mx + face / 2 + WALL, my - face / 2 - WALL, my + face / 2 + WALL
     plate = box(x0, x1, y0, y1, plate_top - 5, plate_top)
     plate -= bore_z(boss + 1, 7, mx, my, plate_top - 2.5)
@@ -159,8 +169,11 @@ def motor_mount():
             plate -= bore_z(M3, 7, mx + sx * spacing / 2, my + sy * spacing / 2, plate_top - 2.5)
     floor = -ROD_Z
     walls = box(x0, x0 + WALL, y0, y1, floor, plate_top - 5) + box(x0, x1, y1 - WALL, y1, floor, plate_top - 5)
-    clamp = box(-12, 20, -20, y0, floor, 8) - bore_y(ROD + PRESS, 19, y=-10.5)
-    other = idler_post(IDLER_X, -10, BELTS[1], 8)  # belt B turns here
+    clamp = box(min(-12, x0), 20, -20, y0, floor, 8) - bore_y(ROD + PRESS, 19, y=-10.5)  # reaches the outer wall
+    if belt == "A":
+        other = idler_post(B_X, -10, BELTS[1], 8)      # belt B turns here, above the plate
+    else:
+        other = idler_post(IDLER_X, -14, BELTS[0], 8)  # belt A turns here, 5 mm in front of the raised plate
     feet = box(x0 - 12, x0, y0, y1, floor, floor + 4)
     for y in (y0 + 8, y1 - 8):
         feet -= bore_z(4.5, 5, x0 - 6, y, floor + 2)  # wood screws into the base board
@@ -168,16 +181,12 @@ def motor_mount():
 
 
 def idler_corner():
-    """Front left; the right one is mirrored. Clamps the front end of the Y rod and carries one bolt with
-    two idlers stacked on it, one per belt height (a spacer sits between them).
+    """Front left; the right one is mirrored. Clamps the front end of the Y rod. (No idlers: the belts turn at the back.)
 
     Origin: the front end of the Y rod (the rod runs toward +y).
     """
     floor = -ROD_Z
-    top = BELTS[0] - IDLER_H / 2
     body = box(-12, 20, -2, 20, floor, 8) - bore_y(ROD + PRESS, 19, y=10.5)
-    body += idler_post(IDLER_X, 5, BELTS[0], 8)
-    body -= bore_z(M3_TAP, 16, IDLER_X, 5, top - 8 + 0.5)      # M3 x 40 bolt: idler, spacer, idler, 16 mm thread
     feet = box(-24, -12, -2, 20, floor, floor + 4) - bore_z(4.5, 5, -18, 9, floor + 2)
     return body + feet
 
@@ -284,12 +293,6 @@ def rub_lever():
     return horn_hub() + Pos(0, -20, 0) * Box(8, 40, 4) + Pos(0, -42, -3) * Box(18, 15, 4)
 
 
-def idler_spacer():
-    """Sits between the two stacked idlers on an idler corner (belt A at 20 mm, belt B at 32 mm)."""
-    gap = (BELTS[1] - IDLER_H / 2) - (BELTS[0] + IDLER_H / 2)
-    return Cylinder(3.5, gap) - Cylinder(M3 / 2, gap + 1)
-
-
 def board_standoff():
     """Lifts a board 6 mm off the base board. Four under the Uno R3, four under the Uno Q (same UNO hole pattern),
     four under the XL4015. An M3 x 25 bolt goes up through the base board, the standoff and the board, with a nut on top."""
@@ -297,11 +300,11 @@ def board_standoff():
 
 
 PARTS = {"pen_carriage": pen_carriage, "pen_slider": pen_slider, "y_carriage": y_carriage,
-         "motor_mount": motor_mount, "idler_corner": idler_corner, "mast_foot": mast_foot,
+         "motor_mount": motor_mount, "motor_mount_b": lambda: motor_mount("B"), "idler_corner": idler_corner, "mast_foot": mast_foot,
          "arm_elbow": arm_elbow, "camera_plate": camera_plate,
          "cradle_mg90s": lambda: servo_cradle(MG90S), "cradle_mg996r": lambda: servo_cradle(MG996R),
          "lifter_finger": lifter_finger, "clamp_finger": clamp_finger, "page_arm": page_arm,
-         "rub_bracket": rub_bracket, "rub_lever": rub_lever, "idler_spacer": idler_spacer,
+         "rub_bracket": rub_bracket, "rub_lever": rub_lever,
          "board_standoff": board_standoff}
 
 if __name__ == "__main__":
@@ -314,3 +317,22 @@ if __name__ == "__main__":
         export_stl(part, OUT / f"{name}.stl")
         bb = part.bounding_box()
         print(f"{name:14} {bb.size.X:6.1f} x {bb.size.Y:6.1f} x {bb.size.Z:6.1f} mm, volume {part.volume / 1000:6.1f} cm3")
+    # Print sets: out/print/now (the machine) and out/print/later (the page turner). Right-hand parts are mirrored.
+    from build123d import Plane, mirror
+    import shutil
+    right = lambda make: lambda: mirror(make(), Plane.YZ)
+    sets = {"now": [(1, "pen_carriage", pen_carriage), (1, "pen_slider", pen_slider),
+                    (1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
+                    (1, "motor_mount_left_belt_a", motor_mount), (1, "motor_mount_right_belt_b", right(lambda: motor_mount("B"))),
+                    (1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner)),
+                    (1, "mast_foot", mast_foot), (1, "arm_elbow", arm_elbow), (1, "camera_plate", camera_plate),
+                    (12, "board_standoff", board_standoff)],
+            "later": [(3, "cradle_mg90s", PARTS["cradle_mg90s"]), (1, "cradle_mg996r", PARTS["cradle_mg996r"]),
+                      (1, "lifter_finger", lifter_finger), (2, "clamp_finger", clamp_finger), (1, "page_arm", page_arm),
+                      (1, "rub_bracket", rub_bracket), (1, "rub_lever", rub_lever)]}
+    shutil.rmtree(OUT / "print", ignore_errors=True)
+    for folder, items in sets.items():
+        (OUT / "print" / folder).mkdir(parents=True)
+        for n, name, make in items:
+            export_stl(make(), OUT / "print" / folder / f"{n}x_{name}.stl")
+        print(f"print/{folder}: {sum(n for n, _, _ in items)} parts")

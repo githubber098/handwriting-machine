@@ -36,11 +36,14 @@ def frame():
     # in front of the page arm and out of the carriage's path.
     out = {"base_board": Pos(0, -26, -6) * __import__("build123d").Box(600, 580, 12),
            "open_book": Pos(0, BOOK_Y, BOOK_T / 2) * __import__("build123d").Box(2 * PAGE[0], PAGE[1], BOOK_T)}
-    out["motor_mount_L"], out["motor_mount_R"] = left_right(p.motor_mount(), XR, Y_ROD / 2, rz)
+    out["motor_mount_L"] = left_right(p.motor_mount("A"), XR, Y_ROD / 2, rz)[0]
+    out["motor_mount_R"] = left_right(p.motor_mount("B"), XR, Y_ROD / 2, rz)[1]
     out["idler_corner_L"], out["idler_corner_R"] = left_right(p.idler_corner(), XR, -Y_ROD / 2, rz)
     face, _, _, length = p.NEMA
-    motor = Pos(p.IDLER_X, p.MOTOR_Y, p.BELTS[0] - 8 - 5 - length / 2) * __import__("build123d").Box(face, face, length)
-    out["motor_L"], out["motor_R"] = left_right(motor, XR, Y_ROD / 2, rz)
+    for side, belt, k in (("L", "A", 0), ("R", "B", 1)):
+        mx, plate_top = p.motor_axis(belt)
+        motor = Pos(mx, p.MOTOR_Y, plate_top - 5 - length / 2) * __import__("build123d").Box(face, face, length)
+        out[f"motor_{side}"] = left_right(motor, XR, Y_ROD / 2, rz)[k]
     B = __import__("build123d").Box
     out["mast_foot"] = Pos(0, MAST_Y, 2.5) * p.mast_foot()
     out["mast"] = Pos(0, MAST_Y, 5 + MAST_H / 2) * B(20, 20, MAST_H)                    # bought extrusion
@@ -95,6 +98,49 @@ def gantry(g, px, slider=0):
     return out
 
 
+FLANGE = 9.0       # outer radius of a GT2 20T idler or pulley flange
+BELT_T = 1.4       # GT2 belt thickness
+TRIM = 7.0         # belt ends stop this far short of each idler, where the belt meets its own flange
+
+
+def belt_run(a, b, z):
+    """A straight belt run between two tangent points (x, y), as a thin box, without its two ends."""
+    import math
+    (x0, y0), (x1, y1) = a, b
+    n = math.hypot(x1 - x0, y1 - y0)
+    return (Pos((x0 + x1) / 2, (y0 + y1) / 2, z) * Rot(0, 0, math.degrees(math.atan2(y1 - y0, x1 - x0)))
+            * __import__("build123d").Box(n - 2 * TRIM, BELT_T, 6))
+
+
+def belts(g, px):
+    """Both belts (stacked CoreXY) and every idler and motor pulley, for gantry y = g and pen x = px.
+    Each belt: pen carriage, its Y carriage idler, its motor, across the back, the other side's rod clamp idler,
+    the other Y carriage idler, pen carriage. Belt A has its motor on the left, belt B on the right."""
+    r = p.PULLEY_R
+    back = Y_ROD / 2
+    half = (2 * p.LM8[1] + 2) / 2                    # pen carriage half length
+    out = {}
+    for belt, k, s, side_m in (("A", 0, 1, -1), ("B", 1, -1, 1)):
+        z = p.ROD_Z + p.BELTS[k]
+        xi = p.IDLER_X if belt == "A" else p.B_X     # this belt's Y carriage idlers and motor, from the rod axis
+        yc = g + s * p.BELT_Y                        # where the belt meets the pen carriage
+        yi = yc + r                                  # Y carriage idler centre (the belt leaves at its bottom)
+        ym = back + p.MOTOR_Y                        # motor shaft
+        yo = back + (-10.0 if belt == "B" else -14.0)  # the other side's rod clamp idler for this belt
+        xo = p.B_X if belt == "B" else p.IDLER_X
+        m, o = side_m, -side_m                       # sign of x: the motor side and the idler side
+        for nm, (x, y) in ((f"yc_idler_{belt}_L", (-XR + xi, yi)), (f"yc_idler_{belt}_R", (XR - xi, yi)),
+                           (f"pulley_{belt}", (m * (XR - xi), ym)), (f"back_idler_{belt}", (o * (XR - xo), yo))):
+            out[nm] = Pos(x, y, z) * Cylinder(FLANGE, p.IDLER_H)
+        runs = [((px - half, yc), (-XR + xi, yc)), ((XR - xi, yc), (px + half, yc)),                        # carriage
+                ((m * (XR - xi + r), yi), (m * (XR - xi + r), ym)),                                         # to motor
+                ((o * (XR - xi + r), yi), (o * (XR - xo + r), yo)),                                         # to idler
+                ((m * (XR - xi), ym + r), (o * (XR - xo), yo + r))]                                         # back
+        for i, (a, b) in enumerate(runs):
+            out[f"belt_{belt}{i}"] = belt_run(a, b, z)
+    return out
+
+
 # Parts that touch on purpose: a rod in the bores that hold it
 HELD = {frozenset(s) for s in (("y_rod_L", "motor_mount_L"), ("y_rod_L", "idler_corner_L"), ("y_rod_L", "y_carriage_L"),
                                ("y_rod_R", "motor_mount_R"), ("y_rod_R", "idler_corner_R"), ("y_rod_R", "y_carriage_R"),
@@ -127,11 +173,12 @@ if __name__ == "__main__":
     for g in (-G_MAX, G_MAX):
         for px in (PX_MIN, PX_MAX):
             for sl in (0, 1):
-                bad += [c + ((g, px),) for c in clashes({**static, **gantry(g, px, sl)}) if c[0] not in static or c[1] not in static]
+                bad += [c + ((g, px),) for c in clashes({**static, **gantry(g, px, sl), **belts(g, px)})
+                        if c[0] not in static or c[1] not in static]
     for c in sorted(set(bad)):
         print("CLASH", *c)
     print(f"{len(set(bad))} clashes")
-    shapes = {**static, **gantry(0.0, 0.0)}
+    shapes = {**static, **gantry(0.0, 0.0), **belts(0.0, 0.0)}
     children = []
     for name, shape in shapes.items():
         shape = Rot(-90, 0, 0) * shape  # Fusion 360 shows Y as up; this model has Z up
