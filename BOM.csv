@@ -2,6 +2,7 @@ Section,Name,Quantity,Unit price,Link,Store,Notes
 Buy now,"Smooth rod, 8 mm x 400 mm",2,119,https://robocraze.com/products/400mm-stainless-steel-rod,Robocraze,Y axis
 Buy now,LM8UU linear bearing,8,49,https://robocraze.com/products/lm8uu-8-mm-linear-motion-bearing-for-3d-printer,Robocraze,4 in the pen carriage and 2 in each Y carriage
 Buy now,"NEMA 17 stepper motor, 17HS4401S",2,534,https://robocraze.com/products/17hs4401s-nema-17-stepper-motor,Robocraze,
+Buy now,"NEMA 17 motor cable, 1 m, 6-pin JST XH to 4-pin Dupont",2,54,https://robocraze.com/products/pure-copper-1000mm-length-cable-with-dupont-connector-for-nema17-stepper-motor,Robocraze,"Added: the motors come without a cable. Motor to CNC shield"
 Buy now,"Smooth rod, 6 mm x 300 mm",1,149,https://robocraze.com/products/6mm-smooth-rod-300mm-stainless-steel-linear-shaft,Robocraze,Cut 2 pen guides of 50 mm
 Buy now,A4988 stepper driver with heat sink,2,96,https://robocraze.com/products/a4988-stepper-motor-driver,Robocraze,
 Buy now,12 V 5 A power adapter,1,429,https://robocraze.com/products/kento-g-12v-power-adapter-5a-60w-with-5-5mm-dc-plug-standard-ac-to-dc-power-supply,Robocraze,The old link was cut short; this is the same adapter
@@ -23,6 +24,7 @@ Buy now,"GT2 20T toothed idler, 3 mm bore",6,72.13,https://roboticsdna.in/produc
 Buy now,SG90 servo,1,108.99,https://roboticsdna.in/product/servo-motor-sg-90/,RoboticsDNA,Pen lift
 Buy now,"PLA+ filament, 1.75 mm, 1 kg",1,866.07,https://roboticsdna.in/product/pla-yellow-1-75mm-1kg/,RoboticsDNA,"Added: you print the parts now. Core parts about 380 g, page-turner parts about 45 g, the rest for fit tests"
 Buy now,USB-C OTG cable,1,158,https://roboticsdna.in/product/usb-type-c-otg-cable/,RoboticsDNA,Hub to Uno Q
+Buy now,"Red and black power wire pair, 20 AWG, 4 A, 1 m",1,54.99,https://roboticsdna.in/product/2pin-20awg-tinned-4amp-copper-insulated-pvc-red-black-wire-1meter-continues-2/,RoboticsDNA,"Added: 12 V and 5 V power links. Jumper wires are too thin for this current"
 Buy now,"Servo extension, 100 cm",1,73.16,https://zbotic.in/product/jr-male-to-futaba-female-servo-extension-wire-100cm/,Zbotic,Pen lift servo on the moving carriage. Price not checked again
 Buy now,"MDF base board, 12 mm, cut to 600 x 580 mm",1,146,https://www.particleboard.co.in/mdf-boards.html,Local timber shop,"3.75 sq ft at 39 per sq ft. Keep this size: the page-turner cradles fit on it"
 Print now,"Printed parts, core (25 parts: pen carriage, pen slider, 2 belt tensioners, 2 Y carriages, 2 motor mounts (left belt A, right belt B: not mirror copies), 2 idler corners, mast foot, arm elbow, camera plate, 12 board standoffs)",25,0,,Own 3D printer,"From hardware/out/print/now; sliced for the P1S in hardware/out/print/writing_machine_now_P1S.3mf (4 plates, about 410 g). Replaces the 3Deality order and its delivery. Print hardware/out/print/first/1x_fit_test.stl first (spec section 10)"
