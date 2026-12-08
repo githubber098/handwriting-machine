@@ -21,7 +21,7 @@ LM8 = (15.0, 24.0)    # LM8UU outer diameter, length
 GUIDE = 6.0           # pen-lift guide rods (6 mm: no 3 mm rod sold at the Indian stores checked)
 M3 = 3.4              # clearance hole for M3
 M3_TAP = 2.8          # an M3 screw cuts its own thread in a PLA hole this size
-NEMA = (42.3, 31.0, 22.5, 48.0)  # NEMA 17 face, hole spacing, boss diameter, body length
+NEMA = (42.3, 31.0, 22.5, 40.0)  # NEMA 17 face, hole spacing, boss diameter, body length (17HS4401S: 40 mm)
 SG90 = (23.0, 12.5, 27.5)  # SG90 body length, width, tab hole spacing
 SG90_H = 22.7         # SG90 body height (the shaft side is the top)
 SG90_TAB = 6.8        # SG90 mounting tabs: their back face is this far below the top face
@@ -71,7 +71,7 @@ def box(x0, x1, y0, y1, z0, z1):
 def idler_post(x, y, belt_z, base_z):
     """A post whose top carries one idler centred on belt_z, with a hole for its M3 bolt."""
     top = belt_z - IDLER_H / 2
-    return box(x - 4.5, x + 4.5, y - 4.5, y + 4.5, base_z, top) - bore_z(M3_TAP, 16, x, y, top - 8 + 0.5)
+    return box(x - 4.5, x + 4.5, y - 4.5, y + 4.5, base_z, top) - bore_z(M3_TAP, 18, x, y, top - 9 + 0.5)   # 2 mm past the M3 x 25 tip
 
 
 def pen_carriage():
@@ -175,7 +175,7 @@ def y_carriage():
     body -= bore_y(LM8[0] + PRESS, L + 1)
     body -= bore_y(ROD + 2, L + 1)
     for y in (-X_GAP / 2, X_GAP / 2):  # X rod ends: blind press-fit bores from the inner face
-        body -= bore_x(ROD + PRESS, X_ROD_IN + 1, x=YC_IN - X_ROD_IN / 2 + 0.5, y=y)
+        body -= bore_x(ROD + PRESS, X_ROD_IN + 2, x=YC_IN - X_ROD_IN / 2, y=y)   # 1 mm deeper: a rod up to 2 mm long still fits
     # Each idler turns its belt from along X (at y = +-BELT_Y, to the pen carriage) to along +Y, on its outer side
     body += idler_post(IDLER_X, BELT_Y + PULLEY_R, BELTS[0], H / 2)
     body += idler_post(B_X, -BELT_Y + PULLEY_R, BELTS[1], H / 2)
@@ -203,13 +203,13 @@ def motor_mount(belt="A"):
     mx, plate_top = motor_axis(belt)
     my = MOTOR_Y
     x0, x1, y0, y1 = mx - face / 2 - WALL, mx + face / 2 + WALL, my - face / 2 - WALL, my + face / 2 + WALL
-    plate = box(x0, x1, y0, y1, plate_top - 5, plate_top)
-    plate -= bore_z(boss + 1, 7, mx, my, plate_top - 2.5)
+    plate = box(x0, x1, y0, y1, plate_top - 6, plate_top)   # 6 mm: an M3 x 10 then goes 4 mm into the motor's 4.5 mm threads
+    plate -= bore_z(boss + 1, 8, mx, my, plate_top - 3)
     for sx in (-1, 1):
         for sy in (-1, 1):
-            plate -= bore_z(M3, 7, mx + sx * spacing / 2, my + sy * spacing / 2, plate_top - 2.5)
+            plate -= bore_z(M3, 8, mx + sx * spacing / 2, my + sy * spacing / 2, plate_top - 3)
     floor = -ROD_Z
-    walls = box(x0, x0 + WALL, y0, y1, floor, plate_top - 5) + box(x0, x1, y1 - WALL, y1, floor, plate_top - 5)
+    walls = box(x0, x0 + WALL, y0, y1, floor, plate_top - 6) + box(x0, x1, y1 - WALL, y1, floor, plate_top - 6)
     clamp = box(min(-12, x0), 20, -20, y0, floor, 8) - bore_y(ROD + PRESS, 22, y=-10)   # through: rod end flush at y = 0  # reaches the outer wall
     if belt == "A":
         other = idler_post(B_X, -10, BELTS[1], 8)      # belt B turns here, above the plate
@@ -243,7 +243,7 @@ def mast_foot():
     for x in (-22, 22):
         for y in (-22, 22):
             base -= bore_z(4.5, 6, x, y) + bore_z(9, 2, x, y, 2.5)   # 1 mm counterbore: 4 mm under the head
-    base -= bore_x(M3_TAP, 32, z=25)  # pinch screw (M3 x 10)
+    base -= bore_x(M3_TAP, 32, y=6, z=25)  # pinch screw (M3 x 10), 6 mm off centre: it presses the face, not the slot
     return base
 
 
@@ -252,14 +252,14 @@ def arm_elbow():
     body = Box(30, 30, 30) + Pos(0, -25, 0) * Box(30, 20, 30)
     body -= Pos(0, 0, -5) * Box(20.4, 20.4, 21)                 # mast goes in from below
     body -= Pos(0, -25, 0) * Box(20.4, 21, 20.4)                # arm goes in from the front
-    body -= bore_x(M3_TAP, 32, z=-8) + bore_z(M3_TAP, 32, y=-25)   # pinch screws (M3 x 10)
+    body -= bore_x(M3_TAP, 32, y=6, z=-8) + bore_z(M3_TAP, 32, x=6, y=-25)   # pinch screws (M3 x 10), off the slots
     return body
 
 
 def camera_plate():
     """Slides on the front end of the arm. The webcam hangs under the plate in front of the arm: a 1/4 inch tripod
     screw goes down through the hole (its head stays clear of the arm), or the webcam clips on the plate edge."""
-    body = Box(30, 30, 30) - Box(20.4, 31, 20.4) - bore_z(M3_TAP, 32, x=0)   # pinch screw (M3 x 10)
+    body = Box(30, 30, 30) - Box(20.4, 31, 20.4) - bore_z(M3_TAP, 32, x=6)   # pinch screw (M3 x 10), off the slot
     body += Pos(0, -12.5, -20) * Box(50, 55, 10)
     body -= bore_z(6.5, 11, y=CAM_Y, z=-20)
     return body

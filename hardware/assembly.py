@@ -42,7 +42,7 @@ def frame():
     face, _, _, length = p.NEMA
     for side, belt, k in (("L", "A", 0), ("R", "B", 1)):
         mx, plate_top = p.motor_axis(belt)
-        motor = Pos(mx, p.MOTOR_Y, plate_top - 5 - length / 2) * __import__("build123d").Box(face, face, length)
+        motor = Pos(mx, p.MOTOR_Y, plate_top - 6 - length / 2) * __import__("build123d").Box(face, face, length)
         out[f"motor_{side}"] = left_right(motor, XR, Y_ROD / 2, rz)[k]
     B = __import__("build123d").Box
     out["mast_foot"] = Pos(0, MAST_Y, 2.5) * p.mast_foot()
