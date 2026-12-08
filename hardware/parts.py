@@ -35,6 +35,7 @@ IDLER_H = 9.0         # one GT2 idler with its two washers, along its bolt
 
 # Fits for a typical FDM printer: change after a test print
 PRESS = 0.15          # press fit: hole this much bigger than the part
+PRESS_H = 0.15        # press fit in a horizontal (teardrop) hole: tune it on the fit test's horizontal holes
 SLIDE = 0.35          # sliding fit
 
 # Layout (the notebook is 210 x 279.4 mm per page, so the open book is 420 x 279.4 mm)
@@ -51,12 +52,23 @@ YC_IN = 26.0          # inner face of a Y carriage, from the Y rod axis
 X_ROD_IN = 16.0       # how far an X rod goes into a Y carriage
 
 
-def bore_x(d, length, x=0, y=0, z=0):
-    return Pos(x, y, z) * Rot(0, 90, 0) * Cylinder(d / 2, length)
+def _tear_top(r, length, axis):
+    """The part of a teardrop above a horizontal hole: 45 degree sides from the tangent points, flat at the hole top.
+    The hole then prints with no support inside and keeps its size (all parts print with +z up)."""
+    side, clip = 2 * r, Pos(0, 0, r * (1 + 0.5 ** 0.5) / 2)
+    if axis == "x":
+        return Rot(45, 0, 0) * Box(length, side, side) & clip * Box(length, 2 * side, r * (1 - 0.5 ** 0.5))
+    return Rot(0, 45, 0) * Box(side, length, side) & clip * Box(2 * side, length, r * (1 - 0.5 ** 0.5))
 
 
-def bore_y(d, length, x=0, y=0, z=0):
-    return Pos(x, y, z) * Rot(90, 0, 0) * Cylinder(d / 2, length)
+def bore_x(d, length, x=0, y=0, z=0, tear=False):
+    hole = Rot(0, 90, 0) * Cylinder(d / 2, length)
+    return Pos(x, y, z) * (hole + _tear_top(d / 2, length, "x") if tear else hole)
+
+
+def bore_y(d, length, x=0, y=0, z=0, tear=False):
+    hole = Rot(90, 0, 0) * Cylinder(d / 2, length)
+    return Pos(x, y, z) * (hole + _tear_top(d / 2, length, "y") if tear else hole)
 
 
 def bore_z(d, length, x=0, y=0, z=0):
@@ -83,8 +95,8 @@ def pen_carriage():
     W = X_GAP + LM8[0] + 2 * WALL
     body = Box(L, W, H)
     for y in (-X_GAP / 2, X_GAP / 2):
-        body -= bore_x(LM8[0] + PRESS, L + 1, y=y)
-        body -= bore_x(ROD + 2, L + 1, y=y)  # the rod passes the bearing ends freely
+        body -= bore_x(LM8[0] + PRESS_H, L + 1, y=y, tear=True)
+        body -= bore_x(ROD + 2, L + 1, y=y, tear=True)  # the rod passes the bearing ends freely
     # Belt clamps: a post at each X end per belt; the belt end folds down into the open slot. Belt A ends in a
     # tensioner block on the left (its left post only guides it), belt B on the right (see belt_tensioner).
     for y, belt in ((BELT_Y, BELTS[0]), (-BELT_Y, BELTS[1])):
@@ -175,10 +187,10 @@ def y_carriage():
     """
     L = X_GAP + LM8[0] + 2 * WALL       # along Y
     body = box(-11.5, YC_IN, -L / 2, L / 2, -H / 2, H / 2)
-    body -= bore_y(LM8[0] + PRESS, L + 1)
-    body -= bore_y(ROD + 2, L + 1)
+    body -= bore_y(LM8[0] + PRESS_H, L + 1, tear=True)
+    body -= bore_y(ROD + 2, L + 1, tear=True)
     for y in (-X_GAP / 2, X_GAP / 2):  # X rod ends: blind press-fit bores from the inner face
-        body -= bore_x(ROD + PRESS, X_ROD_IN + 2, x=YC_IN - X_ROD_IN / 2, y=y)   # 1 mm deeper: a rod up to 2 mm long still fits
+        body -= bore_x(ROD + PRESS_H, X_ROD_IN + 2, x=YC_IN - X_ROD_IN / 2, y=y, tear=True)   # 1 mm deeper: a rod up to 2 mm long still fits
     # Each idler turns its belt from along X (at y = +-BELT_Y, to the pen carriage) to along +Y, on its outer side
     body += idler_post(IDLER_X, BELT_Y + PULLEY_R, BELTS[0], H / 2)
     body += idler_post(B_X, -BELT_Y + PULLEY_R, BELTS[1], H / 2)
@@ -213,7 +225,7 @@ def motor_mount(belt="A"):
             plate -= bore_z(M3, 8, mx + sx * spacing / 2, my + sy * spacing / 2, plate_top - 3)
     floor = -ROD_Z
     walls = box(x0, x0 + WALL, y0, y1, floor, plate_top - 6) + box(x0, x1, y1 - WALL, y1, floor, plate_top - 6)
-    clamp = box(min(-12, x0), 20, -20, y0, floor, 8) - bore_y(ROD + PRESS, 22, y=-10)   # through: rod end flush at y = 0  # reaches the outer wall
+    clamp = box(min(-12, x0), 20, -20, y0, floor, 8) - bore_y(ROD + PRESS_H, 22, y=-10, tear=True)   # through: rod end flush at y = 0  # reaches the outer wall
     if belt == "A":
         other = idler_post(B_X, -10, BELTS[1], 8)      # belt B turns here, above the plate
     else:
@@ -234,7 +246,7 @@ def idler_corner():
     Origin: the front end of the Y rod (the rod runs toward +y).
     """
     floor = -ROD_Z
-    body = box(-12, 20, 0, 20, floor, 8) - bore_y(ROD + PRESS, 22, y=10)   # through: rod end flush with the front face
+    body = box(-12, 20, 0, 20, floor, 8) - bore_y(ROD + PRESS_H, 22, y=10, tear=True)   # through: rod end flush with the front face
     feet = box(-24, -12, 0, 20, floor, floor + 4) - bore_z(4.5, 5, -18, 10, floor + 2)
     return body + feet
 
@@ -274,7 +286,9 @@ CAM_Y = -27.5         # tripod hole: this far in front of the camera plate centr
 def fit_test():
     """Print this first. One 8 mm thick strip with every fit the machine uses, left to right:
     LM8UU bearing (press), 8 mm rod (press), pen grip (press), 6 mm rod (press), 6 mm rod (slide), M3 clearance,
-    M3 self-tap, servo self-tap screw, a 20 x 20 extrusion socket, and a belt slot (fold a GT2 belt end into it)."""
+    M3 self-tap, servo self-tap screw, a 20 x 20 extrusion socket, a belt slot (fold a GT2 belt end into it), and two
+    horizontal teardrop holes: LM8UU (press) and 8 mm rod (press). The carriages and corners print their bearing and
+    rod holes this way, so test those fits in the horizontal holes."""
     holes = [LM8[0] + PRESS, ROD + PRESS, PEN_D + PRESS, GUIDE + PRESS, GUIDE + SLIDE, M3, M3_TAP, 2.2]
     x, body = 0.0, None
     for d in holes:
@@ -286,6 +300,11 @@ def fit_test():
     body += Pos(x, 0, 0) * Box(28.4, 28, 8) - Pos(x, 0, 0) * Box(20.4, 20.4, 9)
     x += 14.2 + 5
     body += Pos(x, 0, 0) * Box(10, 28, 8) - Pos(x, 0, 0) * Box(2.2, 20, 9)   # same slot as the belt clamps
+    x += 5
+    for d in (LM8[0] + PRESS_H, ROD + PRESS_H):   # horizontal teardrop holes, printed as in the carriages and corners
+        x += d / 2 + 4
+        body += box(x - d / 2 - 4, x + d / 2 + 4, -6, 6, -4, d + 4) - bore_y(d, 13, x=x, z=d / 2, tear=True)   # 12 mm deep
+        x += d / 2 + 4
     return body
 
 
