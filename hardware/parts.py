@@ -91,11 +91,12 @@ def pen_carriage():
         for x in (-L / 2 + 5, L / 2 - 5):
             body += box(x - 4, x + 4, y - 5, y + 5, H / 2, belt + 5)
             body -= box(x - 5, x + 5, y - 1.1, y + 1.1, belt - 4, belt + 6)
-    # Tensioner anchor in the middle: an M3 x 25 screw per belt (head on the far side) pulls its block toward it
+    # Tensioner anchor in the middle: an M3 x 25 screw per belt goes through its block (head on the block's outer
+    # face) and threads into the anchor. Turn it with a 2 mm hex key through the hole in the guide post.
     body += box(-2, 2, -BELT_Y - 6, BELT_Y + 6, H / 2, H / 2 + TENS_Z + 3.5)
     for y, x in ((BELT_Y + TENS_Y, -L / 2 + 5), (-BELT_Y - TENS_Y, L / 2 - 5)):
-        body -= bore_x(M3, 5, y=y, z=H / 2 + TENS_Z)
-        body -= bore_x(4.0, 10, x=x, y=y, z=H / 2 + TENS_Z)   # room in the guide post for the screw end
+        body -= bore_x(M3_TAP, 5, y=y, z=H / 2 + TENS_Z)
+        body -= bore_x(4.0, 10, x=x, y=y, z=H / 2 + TENS_Z)   # hex key hole through the guide post
     # Pen lift: a front plate with two arms that hold the 6 mm guide rods
     plate_y = -W / 2 - 3
     arms = (H / 2 + 4, -H / 2 - 14)  # z of the top and bottom arm centres; each arm is 5 thick
@@ -136,13 +137,15 @@ TENS_GAP = 5.0        # tensioner travel: gap from the block to the anchor at th
 
 def belt_tensioner(belt="A"):
     """Holds one belt end on the pen carriage top. The belt passes the guide post and folds into the open slot, as
-    at a clamp post. An M3 x 25 screw through the middle anchor threads into the block and pulls it (and the belt)
-    tight: up to TENS_GAP mm of travel. Origin: the face toward the anchor, on the carriage top under the belt.
+    at a clamp post. An M3 x 25 button-head screw goes through the block (head on its outer face) and threads into
+    the middle anchor: it pulls the block (and the belt) tight. Stop at a 1 mm gap (4 mm of travel): the screw tip
+    then stays 0.5 mm short of the far clamp post. The block is 6.5 mm long, so the 1.65 mm head fits before the
+    guide post. Origin: the face toward the anchor, on the carriage top.
     Belt A: block left of the anchor, as drawn. Belt B: turned 180 degrees about z (assembly.py)."""
     belt_z = BELTS[0 if belt == "A" else 1] - H / 2
-    block = box(-8, 0, -6, 6, 0, belt_z + 5)
-    block -= box(-9, 1, -1.1, 1.1, belt_z - 4, belt_z + 6)
-    return block - bore_x(M3_TAP, 9, x=-4, y=TENS_Y, z=TENS_Z)
+    block = box(-6.5, 0, -6, 6, 0, belt_z + 5)
+    block -= box(-7.5, 1, -1.1, 1.1, belt_z - 4, belt_z + 6)
+    return block - bore_x(M3, 8, x=-3.25, y=TENS_Y, z=TENS_Z)
 
 
 def pen_slider():
