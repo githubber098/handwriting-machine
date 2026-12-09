@@ -23,6 +23,11 @@ def pen_carriage():
 
 
 @model
+def pen_carriage_lower():
+    return _pla(p.pen_carriage_lower(), "pen_carriage_lower")
+
+
+@model
 def pen_slider():
     return _pla(p.pen_slider(), "pen_slider")
 
@@ -101,7 +106,7 @@ def fit_test():
     return _pla(p.fit_test(), "fit_test")
 
 
-ALL = [pen_carriage, pen_slider, y_carriage, motor_mount_a, motor_mount_b, idler_corner, belt_tensioner_a,
+ALL = [pen_carriage, pen_carriage_lower, pen_slider, y_carriage, motor_mount_a, motor_mount_b, idler_corner, belt_tensioner_a,
        belt_tensioner_b, cradle_mg90s, cradle_mg996r,
        lifter_finger, clamp_finger, page_arm, rub_bracket, rub_lever, fit_test]
 

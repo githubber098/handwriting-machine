@@ -123,17 +123,14 @@ def pen_carriage():
         body -= bore_x(3.0, 10, x=x, y=y, z=H / 2 + TENS_Z)   # hex key hole: 0.9 mm from the belt slot, 1.5 mm from the outside
     # Pen lift: a front plate with two arms that hold the 6 mm guide rods
     plate_y = -W / 2 - 3
-    arms = (H / 2 + 4, -H / 2 - 14)  # z of the top and bottom arm centres; each arm is 5 thick
-    top, bottom = arms[0] + 2.5, arms[1] - 2.5
-    body += Pos(0, plate_y, (top + bottom) / 2) * Box(L, 6, top - bottom)  # the plate reaches both arms
-    for z in (-2, -14):  # two tapped holes for the rub pad bracket (M3 x 10 through the bracket into the plate)
-        body -= bore_y(M3_TAP, 7, x=-L / 2 + 5, y=plate_y, z=z)
-    for z in arms:
-        arm = Pos(0, plate_y - 10, z) * Box(34, 20, 5)
-        for x in (-GUIDE_X, GUIDE_X):
-            arm -= bore_z(GUIDE + PRESS, 6, x=x, y=PEN_Y, z=z)
-        arm -= bore_z(PEN_MAX + 1, 6, y=PEN_Y, z=z)  # the pen passes through both arms
-        body += arm
+    top = ARMS[0] + 2.5
+    # The plate stops at the body bottom, so the whole part prints flat on the bed with no support under the body.
+    # The lower arm is its own part (pen_carriage_lower), held by two M3 x 25 screws up into these holes.
+    body += box(-L / 2, L / 2, plate_y - 3, plate_y + 3, -H / 2, top)
+    body -= bore_y(M3_TAP, 7, x=-L / 2 + 5, y=plate_y, z=-2)   # rub bracket, upper M3 x 10
+    for x in LOWER_SCREWS:
+        body -= bore_z(M3_TAP, 20, x=x, y=LOWER_Y, z=-H / 2)     # 10 mm deep: 1.5 mm past the screw tip
+    body += guide_arm(ARMS[0])
     # Pen-lift SG90 above the top arm, shaft pointing forward (-y), body along z. Its horn swings in front of the
     # slider (left half only) and lifts the slider's shelf. The seat plate stays 1 mm clear of the pen barrel.
     sx, z0 = LIFT_X, LIFT_Z0
@@ -148,10 +145,36 @@ def pen_carriage():
 
 
 PEN_Y = -(X_GAP + LM8[0] + 2 * WALL) / 2 - 3 - 14   # pen axis from the carriage centre line
+ARMS = (H / 2 + 4, -H / 2 - 14)  # z of the upper and lower guide arm centres; each arm is 5 thick
+LOWER_SCREWS = (-15.0, 15.0)     # x of the two M3 x 25 screws that hold pen_carriage_lower
+LOWER_Y = -(X_GAP + LM8[0] + 2 * WALL) / 2 - 1.5  # their y: in the plate, 3 mm from its front face
+
+
+def guide_arm(z):
+    """An arm that holds the two 6 mm guide rods (press fit) and lets the pen pass."""
+    plate_y = -(X_GAP + LM8[0] + 2 * WALL) / 2 - 3
+    arm = Pos(0, plate_y - 10, z) * Box(34, 20, 5)
+    for x in (-GUIDE_X, GUIDE_X):
+        arm -= bore_z(GUIDE + PRESS, 6, x=x, y=PEN_Y, z=z)
+    return arm - bore_z(PEN_MAX + 1, 6, y=PEN_Y, z=z)
+
+
+def pen_carriage_lower():
+    """The lower guide arm and the plate below the pen carriage body: a 12 mm thick web, flat at both ends, so both
+    parts print with no support. Two M3 x 25 screws go up through the web into the carriage. The rub bracket's
+    lower M3 x 10 goes into its front face. Origin: as the pen carriage."""
+    W = X_GAP + LM8[0] + 2 * WALL
+    L = 2 * LM8[1] + 2
+    plate_y = -W / 2 - 3
+    web = box(-L / 2, L / 2, plate_y - 3, -W / 2 + 6, ARMS[1] - 2.5, -H / 2)
+    for x in LOWER_SCREWS:
+        web -= bore_z(M3, 20, x=x, y=LOWER_Y, z=-H / 2 - 8)
+    web -= bore_y(M3_TAP, 7, x=-L / 2 + 5, y=plate_y, z=-14)   # rub bracket, lower M3 x 10
+    return web + guide_arm(ARMS[1])
 LIFT_Z0 = H / 2 + 11.5                               # pen-lift servo body bottom, from the rod centre: tabs clear the arm
 LIFT_SHAFT_Z = LIFT_Z0 + SG90_SHAFT                  # horn centre height, from the rod centre
 SHELF_Z = 31.4        # bottom of the lift shelf above the slider centre: 0.5 mm over the resting horn at the lowest slider
-CARRIAGE_LOW = -H / 2 - 14 - 2.5                     # lowest point of the pen carriage, from the rod centre
+CARRIAGE_LOW = ARMS[1] - 2.5                         # lowest point of the pen carriage (its lower part), from the rod centre
 
 
 TENS_Y = 3.5          # tensioner screw: this far outward from its belt
@@ -357,8 +380,9 @@ def rub_bracket():
     pen slider, to an SG90 seat in front of the pen. The seat stays inside the carriage width, so the pen reaches
     the left page margin (x = -208) without the bracket hitting the front-left idler corner.
     The SG90 shaft points forward; its horn swings the rub lever down to the page. Origin: on the plate face."""
-    plate = box(-7, 2.5, -2, 2, -13, 13) - bore_y(M3, 5, z=6) - bore_y(M3, 5, z=-6)   # 0.5 mm clear of the pen slider
-    beam = box(-7, 1, -24.5, 0, -13, 13)                                # passes 2 mm left of the pen slider
+    low = -(SG90[2] + 6) / 2     # the seat bottom: plate and beam reach it too, so the part prints flat with no support
+    plate = box(-7, 2.5, -2, 2, low, 13) - bore_y(M3, 5, z=6) - bore_y(M3, 5, z=-6)   # 0.5 mm clear of the pen slider
+    beam = box(-7, 1, -24.5, 0, low, 13)                                # passes 2 mm left of the pen slider
     seat = Pos(10, -36.5, 0) * Box(SG90[1] + 6, 24, SG90[2] + 6)       # 2.5 mm in front of the pen clamp ears
     seat -= Pos(10, -38.1, 0) * Box(SG90[1] + 0.4, 23, SG90[0] + 0.4)   # open at the front: the servo slides in
     for z in (-SG90[2] / 2, SG90[2] / 2):   # its tabs stop on the front face: self-tapping screws through them
@@ -372,7 +396,7 @@ def rub_lever():
     return horn_hub() + Pos(0, -20, 0) * Box(8, 40, 4) + Pos(0, -42, -3) * Box(18, 15, 4)
 
 
-PARTS = {"pen_carriage": pen_carriage, "pen_slider": pen_slider, "y_carriage": y_carriage,
+PARTS = {"pen_carriage": pen_carriage, "pen_carriage_lower": pen_carriage_lower, "pen_slider": pen_slider, "y_carriage": y_carriage,
          "motor_mount": motor_mount, "motor_mount_b": lambda: motor_mount("B"), "idler_corner": idler_corner,
          "cradle_mg90s": lambda: servo_cradle(MG90S), "cradle_mg996r": lambda: servo_cradle(MG996R, **MG996R_FIT),
          "lifter_finger": lifter_finger, "clamp_finger": clamp_finger, "page_arm": page_arm,
@@ -384,7 +408,7 @@ def PHASES(right):
     """What to print, in order. Phase 1 makes the machine write. Phase 2 is the page turner. (The webcam needs no print:
     a bought gooseneck holder clamps to the base board edge.)"""
     return {"first": [(1, "fit_test", fit_test)],
-            "phase1_machine": [(1, "pen_carriage", pen_carriage), (1, "pen_slider", pen_slider),
+            "phase1_machine": [(1, "pen_carriage", pen_carriage), (1, "pen_carriage_lower", pen_carriage_lower), (1, "pen_slider", pen_slider),
                                (1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
                                (1, "motor_mount_left_belt_a", motor_mount), (1, "motor_mount_right_belt_b", right(lambda: motor_mount("B"))),
                                (1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner)),
@@ -400,10 +424,10 @@ BOARD_HOLES = 12      # Uno R3, Uno Q and XL4015: 4 holes each. Each board stand
 FASTENERS = {
     "M3 x 10 mm button-head": (25, {"motors, 4 each": 8, "rub bracket": 2}),
     "M3 x 16 mm button-head": (25, {"boards, down into the base board": BOARD_HOLES}),
-    "M3 x 25 mm button-head": (25, {"idlers": 6, "pen clamp": 1, "belt tensioners": 2}),
+    "M3 x 25 mm button-head": (25, {"idlers": 6, "pen clamp": 1, "belt tensioners": 2, "pen carriage lower part": 2}),
     "M3 nuts": (25, {"pen clamp": 1, "under the boards, 2 per hole": 2 * BOARD_HOLES}),
     "M3 washers": (25, {"idlers, one under and one over each": 12}),
-    "Wood screws, 4 x 20 mm": (1, {"motor mount feet": 10, "idler corner feet": 2}),
+    "Wood screws, 4 x 20 mm": (1, {"motor mount feet": 10, "idler corner feet": 2, "webcam post and arm": 3}),
     "Wood screws, 4 x 12 mm": (1, {"servo cradle flanges": 8}),
 }
 
@@ -413,6 +437,8 @@ def screw_checks():
     plate = 6
     assert 10 - plate <= NEMA_HOLE, "M3 x 10 bottoms out in the motor"
     assert 10 < 25 - IDLER_H < 18 - 0.5, "M3 x 25 at an idler: too short, or longer than the post hole"
+    web = -H / 2 - (ARMS[1] - 2.5)
+    assert 6 <= 25 - web <= 10 - 1, "M3 x 25 at the pen carriage lower part: too short, or past its 10 mm hole"
     assert 16 - 1.6 - 2 * 2.4 < MDF, "M3 x 16 at a board comes out under the base board"
     assert min(RISERS.values()) * MDF + MDF >= 20 - 4, "4 x 20 wood screw comes out under the base board"
     assert 12 - 2 < MDF, "4 x 12 wood screw comes out under the base board"

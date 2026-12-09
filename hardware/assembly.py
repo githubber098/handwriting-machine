@@ -21,6 +21,7 @@ G_MAX = Y_ROD / 2 - 20 - YC_HALF - GAP     # gantry travel: the rod clamps take 
 PX_MAX = XR - p.YC_IN - (2 * p.LM8[1] + 2) / 2 - GAP
 PX_MIN = -PX_MAX                           # the pen reaches the left page margin too
 BOOK_Y = p.PEN_Y                           # the book centre sits under the pen when the gantry is centred
+WEBCAM_Z = 430.0                           # underside of the MDF webcam arm above the board: the webcam hangs about 400 mm over the book
 
 
 def left_right(shape, x, y, z):
@@ -76,6 +77,10 @@ def frame():
     out["xl4015_buck"] = Pos(112, fy + 11.5, 10.5) * B2(54, 23, 21)
     out["uno_q"] = Pos(184, fy + 26.7, 10.5) * B2(68.6, 53.4, 21)
     out["breadboard"] = Pos(254, fy + 17.5, 4.5) * B2(45, 35, 9)
+    # Webcam holder: 12 mm MDF offcuts, a 60 mm wide post at the back edge and an arm to over the book centre
+    top = WEBCAM_Z + 12
+    out["webcam_post"] = Pos(0, 264 - 6, top / 2) * B(60, 12, top)
+    out["webcam_arm"] = Pos(0, (BOOK_Y + 252) / 2, WEBCAM_Z + 6) * B(60, 252 - BOOK_Y, 12)
     rod_y = Rot(90, 0, 0) * Cylinder(p.ROD / 2, Y_ROD)
     out["y_rod_L"], out["y_rod_R"] = Pos(-XR, 0, rz) * rod_y, Pos(XR, 0, rz) * rod_y
     return out
@@ -96,6 +101,7 @@ def gantry(g, px, slider=0):
     out = {}
     out["y_carriage_L"], out["y_carriage_R"] = left_right(p.y_carriage(), XR, g, rz)
     out["pen_carriage"] = Pos(px, g, rz) * p.pen_carriage()
+    out["pen_carriage_lower"] = Pos(px, g, rz) * p.pen_carriage_lower()
     out["tensioner_A"] = Pos(px - 2 - p.TENS_GAP, g + p.BELT_Y, rz + p.H / 2) * p.belt_tensioner("A")
     out["tensioner_B"] = Pos(px + 2 + p.TENS_GAP, g - p.BELT_Y, rz + p.H / 2) * Rot(0, 0, 180) * p.belt_tensioner("B")
     plate_face = -(p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2 - 6        # front face of the carriage plate
@@ -169,7 +175,7 @@ def belts(g, px):
 # Parts that touch on purpose: a rod in the bores that hold it
 HELD = {frozenset(s) for s in (("y_rod_L", "motor_mount_L"), ("y_rod_L", "idler_corner_L"), ("y_rod_L", "y_carriage_L"),
                                ("y_rod_R", "motor_mount_R"), ("y_rod_R", "idler_corner_R"), ("y_rod_R", "y_carriage_R"),
-                               ("x_rod_F", "y_carriage_L"), ("x_rod_F", "y_carriage_R"), ("x_rod_F", "pen_carriage"),
+                               ("x_rod_F", "y_carriage_L"), ("x_rod_F", "y_carriage_R"), ("x_rod_F", "pen_carriage"), ("webcam_post", "webcam_arm"),
                                ("x_rod_B", "y_carriage_L"), ("x_rod_B", "y_carriage_R"), ("x_rod_B", "pen_carriage"),
                                ("base_board", "open_book"), ("motor_L", "motor_mount_L"), ("motor_R", "motor_mount_R"),
                                ("pen_servo", "pen_carriage"),
