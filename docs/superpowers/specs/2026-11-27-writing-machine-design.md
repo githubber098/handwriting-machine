@@ -105,7 +105,12 @@ The priced bill of materials is `BOM.csv` (2026-12-07): parts to buy now, parts 
 - **Motors:** the 17HS4401S is 40 mm long. Its M3 holes are about 4.5 mm deep: the 6 mm motor plate leaves 4 mm of an M3 x 10 in the motor. The pulley top stands about 1.5 mm above the shaft end; its grub screws still grip the shaft.
 - **Print phases** (`PHASES` in `parts.py`, files in `hardware/out/print/`). Open each `.gcode.3mf` in Bambu Studio and print its plates. No later phase changes or removes a part of an earlier phase: each later part bolts to holes that the earlier parts or the base board already have.
   1. `first`: the fit test (2 h 22 min).
-  2. `phase1_machine`: pen carriage and its lower part, pen slider, 2 Y carriages, 2 motor mounts, 2 idler corners, 2 belt tensioners. 211 g, about 29 h (3 plates). The machine writes; set the first line by hand until the webcam arm is in.
+  2. Phase 1, the machine (212 g, about 29 h), in four batches of one plate each. Print them in this order:
+     - `phase1_a_pen_head`: pen carriage, its lower part, pen slider. 8 h. Test the LM8UU and guide rod fits in it.
+     - `phase1_b_y_carriages`: 2 Y carriages, 2 idler corners. 8 h 16 min.
+     - `phase1_c_motor_left`: the left motor mount (belt A), 2 belt tensioners. 6 h 41 min.
+     - `phase1_d_motor_right`: the right motor mount (belt B). 6 h 9 min.
+     The machine writes after batch d; set the first line by hand until the webcam is in.
   3. `phase2_page_turner`: 3 MG90S cradles, 1 MG996R cradle, lifter finger, 2 clamp fingers, page arm, rub bracket, rub lever. 64 g, about 9 h (2 plates).
 - **Print settings** (`hardware/slicer/`, Generic PLA, 0.20 mm layers, tree supports): both phases use `strong.json` (3 walls, 15 % gyroid infill). After any change to `parts.py`, run `parts.py`, then `slicer/phases.py`: it slices each phase and checks that each file opens and holds every part. Both phases use 275 g in all; the design before the rewrite used 371 g (and 418 g with the old 4 walls and 30 % infill).
 - **No supports under the pen carriage (2026-12-09):** its lower guide arm and the plate below the body are a separate part, `pen_carriage_lower`, held by two M3 x 25 screws up into the carriage. Before, the whole 63 x 50 mm body underside printed on tree supports. The rub bracket's plate and beam now reach the seat bottom, so it also prints flat.

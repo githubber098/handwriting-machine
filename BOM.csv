@@ -1,41 +1,41 @@
 Section,Name,Quantity,Unit price,Link,Store,Notes
-Buy now,"Smooth rod, 8 mm x 400 mm",2,119,https://robocraze.com/products/400mm-stainless-steel-rod,Robocraze,Y axis
-Buy now,LM8UU linear bearing,8,44,https://robu.in/product/lm8uu-8-mm-linear-bearings-linear-motion-bearing/,Robu,"4 in the pen carriage, 2 in each Y carriage. Two Trees brand"
-Buy now,"NEMA 17 stepper motor, 17HS4401S",2,534,https://robocraze.com/products/17hs4401s-nema-17-stepper-motor,Robocraze,
-Buy now,"NEMA 17 motor cable, 1 m, 6-pin JST XH to 4-pin Dupont",2,49,https://robu.in/product/pure-copper-1000-mm-cable-with-connector-for-nema17-stepper-motor/,Robu,Motor to CNC shield
-Buy now,"Smooth rod, 6 mm x 300 mm",1,149,https://robocraze.com/products/6mm-smooth-rod-300mm-stainless-steel-linear-shaft,Robocraze,Cut 2 pen guides of 50 mm
-Buy now,A4988 stepper driver with heat sink,2,96,https://robocraze.com/products/a4988-stepper-motor-driver,Robocraze,
-Buy now,12 V 5 A power adapter,1,425,https://robu.in/product/orange-ac-100-240v-to-dc-12v-5a-60w-power-adapter/,Robu,5.5 mm DC plug
-Buy now,DC female jack to screw terminal,1,19,https://robocraze.com/products/dc-power-female-plug-jack-adapter-connector,Robocraze,
-Buy now,XL4015 5 A buck converter with heat sink,1,100.99,https://roboticsdna.in/product/xl4015-5a-dc-dc-step-down-adjustable-power-supply-buck-module-led-with-heatsink/,RoboticsDNA,Set to 5.1 V. Turn the current trimmer fully clockwise. Feeds the servos and the Uno Q 5V pin; the 5 A size also runs the page-turner servos
-Buy now,"USB hub, 4 x USB 2.0",1,156.99,https://roboticsdna.in/product/4-port-hi-speed-usb-hub/,RoboticsDNA,Webcam and Uno R3
-Buy now,"Jumper wires, male to male, 40 pieces",1,55,https://robocraze.com/products/m2m-jumper-wires-20cm-40pcs,Robocraze,Servo power from the breadboard rail
-Buy now,"Mini breadboard, 170 points",1,14.99,https://roboticsdna.in/product/mini-breadboard-170-points-green/,RoboticsDNA,5 V servo power rail
-Buy now,CNC shield V3 (assembled),1,156.99,https://roboticsdna.in/product/cnc-shield-arduino-uno-mega-compatible/,RoboticsDNA,Assembled. Goes on your Uno R3
-Buy now,"Smooth rod, 8 mm x 500 mm",2,279,https://robu.in/product/500-mm-long-chrome-plated-smooth-rod-diameter-8-mm/,Robu,X axis
-Buy now,"GT2 20T pulley, 5 mm bore",2,56,https://robu.in/product/gt2-6mm-belt-width-20-teeth-5mm-bore-timing-pulley/,Robu,One per motor
-Buy now,"GT2 open timing belt, 6 mm wide, 5 m",1,399,https://robu.in/product/5-meter-x-gt2-open-timing-belt-6mm-width/,Robu,Cut 2 belts of about 1.6 m
-Buy now,"M3 x 10 mm button-head hex socket bolts, 25",1,49.99,https://roboticsdna.in/product/allen-button-head-m3-10mm-ss-304-bolt-pack-of-25/,RoboticsDNA,"Motors 8, rub bracket 2. 2 mm hex key"
-Buy now,"M3 x 25 mm button-head hex socket bolts, 25",1,76.99,https://roboticsdna.in/product/allen-button-head-m3-25mm-ss-304-bolt-pack-of-25/,RoboticsDNA,"Idlers 6, pen clamp 1, belt tensioners 2, pen carriage lower part 2"
-Buy now,"M3 nuts, stainless steel, 25",2,47.2,https://roboticsdna.in/product/m3-nuts-ss-25-pieces/,RoboticsDNA,Pen clamp 1. Two under each board hole as spacers (4.8 mm): 24
-Buy now,"M3 x 16 mm button-head hex socket bolts, 25",1,65.01,https://roboticsdna.in/product/allen-button-head-m3-16mm-ss-304-bolt-pack-of-25/,RoboticsDNA,"Uno R3, Uno Q and XL4015: 4 each. Down through the board and two nuts into a 2.5 mm pilot hole in the base board"
-Buy now,"M3 washers, 5 mm outside, 0.6 mm thick, stainless steel, 25",1,30,https://roboticsdna.in/product/m35mm0-5mm-stainless-steel-washer-25pcs/,RoboticsDNA,One under and one over each idler (12): 5 mm touches only the bearing inner ring
-Buy now,"Jumper caps, 2-pin, 2.54 mm, 5 pieces",2,25.01,https://roboticsdna.in/product/2-pin-jumper-pack-of-2-pieces/,RoboticsDNA,"16x microstepping: 3 per driver (MS1, MS2, MS3) under each A4988"
-Buy now,"GT2 20T toothed idler, 3 mm bore",6,72.13,https://roboticsdna.in/product/20teeth-perlin-pulley-gt2-with-teeth-3mm-bore-for-belt-6mm-idler-wheel/,RoboticsDNA,"2 per Y carriage, 1 per motor mount"
-Buy now,SG90 servo,1,108.99,https://roboticsdna.in/product/servo-motor-sg-90/,RoboticsDNA,Pen lift
-Buy now,USB-C OTG cable,1,158,https://roboticsdna.in/product/usb-type-c-otg-cable/,RoboticsDNA,Hub to Uno Q
-Buy now,"Red and black power wire pair, 20 AWG, 4 A, 1 m",1,54.99,https://roboticsdna.in/product/2pin-20awg-tinned-4amp-copper-insulated-pvc-red-black-wire-1meter-continues-2/,RoboticsDNA,12 V and 5 V power links
-Buy now,"Jumper wires, male to female, 20 cm, 40 pieces",1,61.36,https://roboticsdna.in/product/male-to-female-jumper-wire/,RoboticsDNA,Servo signal to D11
-Buy now,"Servo extension, 30 cm, male to female",3,55,https://robocraze.com/products/30-cm-servo-extensions-male-to-female-wire-for-rc-projects,Robocraze,Pen-lift servo: 3 in a row (90 cm)
-Buy now,"MDF base board, 12 mm, cut to 600 x 580 mm",1,146,https://www.particleboard.co.in/mdf-boards.html,Local timber shop,3.75 sq ft at 39 per sq ft. Has room for the page-turner
-Buy now,"MDF risers, 12 mm, from the base board offcut",1,0,,Local timber shop,Cut list in hardware/README-risers.md: 9 pieces. Glue each stack to the base board
-Buy now,"Wood glue (Fevicol SH), small tube",1,20,,Local hardware shop,Risers to the base board and to each other. Clamp or weigh down for 8 h
-Buy now,"Wood screws, 4 x 20 mm",16,1,,Local hardware shop,"Frame feet into the risers: motor mounts 10, idler corners 2. Webcam post 2, arm 1. 1 spare. Drill 2.5 mm pilots first"
-Print phase 1,"Printed parts, phase 1: the machine (11 parts: pen carriage and its lower part, pen slider, 2 Y carriages, 2 motor mounts (left belt A, right belt B: not mirror copies), 2 idler corners, 2 belt tensioners)",11,0,,Own 3D printer,"hardware/out/print/phase1_machine/phase1_machine.gcode.3mf: 3 plates, 211 g, about 29 h. Print the fit test (hardware/out/print/first) before it"
-Later: page-turner,MG90S metal gear servo,1,159,https://robocraze.com/products/mg90s-servo-motor,Robocraze,Lifter
-Later: page-turner,"MG996R metal gear servo, 180 degrees",1,399,https://robocraze.com/products/mg996r-servo-motor,Robocraze,Page arm
-Later: page-turner,SG90 servo,3,108.99,https://roboticsdna.in/product/servo-motor-sg-90/,RoboticsDNA,Rub pad and 2 clamps. Fits the MG90S cradle
-Later: page-turner,"Servo extension, 100 cm",4,73.16,https://zbotic.in/product/jr-male-to-futaba-female-servo-extension-wire-100cm/,Zbotic,"Rub pad, lifter, 2 clamps. Out of stock on 2026-12-08: if still out, use 3 of the 30 cm cables per servo"
-Later: page-turner,"Printed parts, page turner (10 parts: 3 MG90S cradles, 1 MG996R cradle, lifter finger, 2 clamp fingers, page arm, rub bracket, rub lever)",10,0,,Own 3D printer,"hardware/out/print/phase2_page_turner/phase2_page_turner.gcode.3mf: 2 plates, 64 g, about 9 h. Each part screws to the base board or to holes the machine already has"
-Later: page-turner,"Wood screws, 4 x 12 mm",9,1,,Local hardware shop,"Servo cradle flanges into the base board: 8, 1 spare"
-Later: webcam,"Webcam holder: MDF post 60 x 442 mm and arm 60 x 300 mm, 12 mm",1,20,,Local timber shop,"About 0.5 sq ft at 39 per sq ft: ask for it with the base board. Glue and screw the post to the back edge (2 wood screws 4 x 20) and the arm on its top. Tie the webcam to the arm end with 2 cable ties, lens down"
+Order now,"Smooth rod, 8 mm x 400 mm",2,119,https://robocraze.com/products/400mm-stainless-steel-rod,Robocraze,Y axis
+Order now,LM8UU linear bearing,8,44,https://robu.in/product/lm8uu-8-mm-linear-bearings-linear-motion-bearing/,Robu,"4 in the pen carriage, 2 in each Y carriage. Two Trees brand"
+Order now,"NEMA 17 stepper motor, 17HS4401S",2,534,https://robocraze.com/products/17hs4401s-nema-17-stepper-motor,Robocraze,
+Order now,"NEMA 17 motor cable, 1 m, 6-pin JST XH to 4-pin Dupont",2,49,https://robu.in/product/pure-copper-1000-mm-cable-with-connector-for-nema17-stepper-motor/,Robu,Motor to CNC shield
+Order now,"Smooth rod, 6 mm x 300 mm",1,149,https://robocraze.com/products/6mm-smooth-rod-300mm-stainless-steel-linear-shaft,Robocraze,Cut 2 pen guides of 50 mm
+Order now,A4988 stepper driver with heat sink,2,96,https://robocraze.com/products/a4988-stepper-motor-driver,Robocraze,
+Order now,12 V 5 A power adapter,1,425,https://robu.in/product/orange-ac-100-240v-to-dc-12v-5a-60w-power-adapter/,Robu,5.5 mm DC plug
+Order now,DC female jack to screw terminal,1,19,https://robocraze.com/products/dc-power-female-plug-jack-adapter-connector,Robocraze,
+Order now,XL4015 5 A buck converter with heat sink,1,100.99,https://roboticsdna.in/product/xl4015-5a-dc-dc-step-down-adjustable-power-supply-buck-module-led-with-heatsink/,RoboticsDNA,Set to 5.1 V. Turn the current trimmer fully clockwise. Feeds the servos and the Uno Q 5V pin; the 5 A size also runs the page-turner servos
+Order now,"USB hub, 4 x USB 2.0",1,156.99,https://roboticsdna.in/product/4-port-hi-speed-usb-hub/,RoboticsDNA,Webcam and Uno R3
+Order now,"Jumper wires, male to male, 40 pieces",1,55,https://robocraze.com/products/m2m-jumper-wires-20cm-40pcs,Robocraze,Servo power from the breadboard rail
+Order now,"Mini breadboard, 170 points",1,14.99,https://roboticsdna.in/product/mini-breadboard-170-points-green/,RoboticsDNA,5 V servo power rail
+Order now,CNC shield V3 (assembled),1,156.99,https://roboticsdna.in/product/cnc-shield-arduino-uno-mega-compatible/,RoboticsDNA,Assembled. Goes on your Uno R3
+Order now,"Smooth rod, 8 mm x 500 mm",2,279,https://robu.in/product/500-mm-long-chrome-plated-smooth-rod-diameter-8-mm/,Robu,X axis
+Order now,"GT2 20T pulley, 5 mm bore",2,56,https://robu.in/product/gt2-6mm-belt-width-20-teeth-5mm-bore-timing-pulley/,Robu,One per motor
+Order now,"GT2 open timing belt, 6 mm wide, 5 m",1,399,https://robu.in/product/5-meter-x-gt2-open-timing-belt-6mm-width/,Robu,Cut 2 belts of about 1.6 m
+Order now,"M3 x 10 mm button-head hex socket bolts, 25",1,49.99,https://roboticsdna.in/product/allen-button-head-m3-10mm-ss-304-bolt-pack-of-25/,RoboticsDNA,"Motors 8, rub bracket 2. 2 mm hex key"
+Order now,"M3 x 25 mm button-head hex socket bolts, 25",1,76.99,https://roboticsdna.in/product/allen-button-head-m3-25mm-ss-304-bolt-pack-of-25/,RoboticsDNA,"Idlers 6, pen clamp 1, belt tensioners 2, pen carriage lower part 2"
+Order now,"M3 nuts, stainless steel, 25",2,47.2,https://roboticsdna.in/product/m3-nuts-ss-25-pieces/,RoboticsDNA,Pen clamp 1. Two under each board hole as spacers (4.8 mm): 24
+Order now,"M3 x 16 mm button-head hex socket bolts, 25",1,65.01,https://roboticsdna.in/product/allen-button-head-m3-16mm-ss-304-bolt-pack-of-25/,RoboticsDNA,"Uno R3, Uno Q and XL4015: 4 each. Down through the board and two nuts into a 2.5 mm pilot hole in the base board"
+Order now,"M3 washers, 5 mm outside, 0.6 mm thick, stainless steel, 25",1,30,https://roboticsdna.in/product/m35mm0-5mm-stainless-steel-washer-25pcs/,RoboticsDNA,One under and one over each idler (12): 5 mm touches only the bearing inner ring
+Order now,"Jumper caps, 2-pin, 2.54 mm, 5 pieces",2,25.01,https://roboticsdna.in/product/2-pin-jumper-pack-of-2-pieces/,RoboticsDNA,"16x microstepping: 3 per driver (MS1, MS2, MS3) under each A4988"
+Order now,"GT2 20T toothed idler, 3 mm bore",6,72.13,https://roboticsdna.in/product/20teeth-perlin-pulley-gt2-with-teeth-3mm-bore-for-belt-6mm-idler-wheel/,RoboticsDNA,"2 per Y carriage, 1 per motor mount"
+Order now,SG90 servo,1,108.99,https://roboticsdna.in/product/servo-motor-sg-90/,RoboticsDNA,Pen lift
+Order now,USB-C OTG cable,1,158,https://roboticsdna.in/product/usb-type-c-otg-cable/,RoboticsDNA,Hub to Uno Q
+Order now,"Red and black power wire pair, 20 AWG, 4 A, 1 m",1,54.99,https://roboticsdna.in/product/2pin-20awg-tinned-4amp-copper-insulated-pvc-red-black-wire-1meter-continues-2/,RoboticsDNA,12 V and 5 V power links
+Order now,"Jumper wires, male to female, 20 cm, 40 pieces",1,61.36,https://roboticsdna.in/product/male-to-female-jumper-wire/,RoboticsDNA,Servo signal to D11
+Order now,"Servo extension, 30 cm, male to female",3,55,https://robocraze.com/products/30-cm-servo-extensions-male-to-female-wire-for-rc-projects,Robocraze,Pen-lift servo: 3 in a row (90 cm)
+Buy soon: local shop,"MDF base board, 12 mm, cut to 600 x 580 mm",1,146,https://www.particleboard.co.in/mdf-boards.html,Local timber shop,3.75 sq ft at 39 per sq ft. Has room for the page-turner
+Buy soon: local shop,"MDF risers, 12 mm, from the base board offcut",1,0,,Local timber shop,Cut list in hardware/README-risers.md: 9 pieces. Glue each stack to the base board
+Buy soon: local shop,"Wood glue (Fevicol SH), small tube",1,20,,Local hardware shop,Risers to the base board and to each other. Clamp or weigh down for 8 h
+Buy soon: local shop,"Wood screws, 4 x 20 mm",16,1,,Local hardware shop,"Frame feet into the risers: motor mounts 10, idler corners 2. Webcam post 2, arm 1. 1 spare. Drill 2.5 mm pilots first"
+Buy soon: local shop,"Webcam holder: MDF post 60 x 442 mm and arm 60 x 300 mm, 12 mm",1,20,,Local timber shop,"About 0.5 sq ft at 39 per sq ft: ask for it with the base board. Glue and screw the post to the back edge (2 wood screws 4 x 20) and the arm on its top. Tie the webcam to the arm end with 2 cable ties, lens down"
+Print now,"Printed parts, phase 1: the machine (11 parts: pen carriage and its lower part, pen slider, 2 Y carriages, 2 motor mounts (left belt A, right belt B: not mirror copies), 2 idler corners, 2 belt tensioners)",11,0,,Own 3D printer,"hardware/out/print/phase1_*/: 4 batches, one plate each, 212 g, about 29 h. Print them in order: a pen head (8 h), b Y carriages and idler corners (8 h 16 min), c left motor mount and tensioners (6 h 41 min), d right motor mount (6 h 9 min). Print the fit test (hardware/out/print/first) before them"
+Order with phase 2,MG90S metal gear servo,1,159,https://robocraze.com/products/mg90s-servo-motor,Robocraze,Lifter
+Order with phase 2,"MG996R metal gear servo, 180 degrees",1,399,https://robocraze.com/products/mg996r-servo-motor,Robocraze,Page arm
+Order with phase 2,SG90 servo,3,108.99,https://roboticsdna.in/product/servo-motor-sg-90/,RoboticsDNA,Rub pad and 2 clamps. Fits the MG90S cradle
+Order with phase 2,"Servo extension, 100 cm",4,73.16,https://zbotic.in/product/jr-male-to-futaba-female-servo-extension-wire-100cm/,Zbotic,"Rub pad, lifter, 2 clamps. Out of stock on 2026-12-08: if still out, use 3 of the 30 cm cables per servo"
+Order with phase 2,"Wood screws, 4 x 12 mm",9,1,,Local hardware shop,"Servo cradle flanges into the base board: 8, 1 spare"
+Print with phase 2,"Printed parts, page turner (10 parts: 3 MG90S cradles, 1 MG996R cradle, lifter finger, 2 clamp fingers, page arm, rub bracket, rub lever)",10,0,,Own 3D printer,"hardware/out/print/phase2_page_turner/phase2_page_turner.gcode.3mf: 2 plates, 64 g, about 9 h. Each part screws to the base board or to holes the machine already has"

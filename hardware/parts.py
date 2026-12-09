@@ -408,11 +408,15 @@ def PHASES(right):
     """What to print, in order. Phase 1 makes the machine write. Phase 2 is the page turner. (The webcam needs no print:
     a bought gooseneck holder clamps to the base board edge.)"""
     return {"first": [(1, "fit_test", fit_test)],
-            "phase1_machine": [(1, "pen_carriage", pen_carriage), (1, "pen_carriage_lower", pen_carriage_lower), (1, "pen_slider", pen_slider),
-                               (1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
-                               (1, "motor_mount_left_belt_a", motor_mount), (1, "motor_mount_right_belt_b", right(lambda: motor_mount("B"))),
-                               (1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner)),
-                               (1, "belt_tensioner_a", belt_tensioner), (1, "belt_tensioner_b", lambda: belt_tensioner("B"))],
+            # Phase 1 in four print batches (one plate each, 6 to 9 h). Print them in this order: batch a lets you test
+            # the bearing and guide rod fits on the real carriage first.
+            "phase1_a_pen_head": [(1, "pen_carriage", pen_carriage), (1, "pen_carriage_lower", pen_carriage_lower),
+                                  (1, "pen_slider", pen_slider)],
+            "phase1_b_y_carriages": [(1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
+                                     (1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner))],
+            "phase1_c_motor_left": [(1, "motor_mount_left_belt_a", motor_mount),
+                                    (1, "belt_tensioner_a", belt_tensioner), (1, "belt_tensioner_b", lambda: belt_tensioner("B"))],
+            "phase1_d_motor_right": [(1, "motor_mount_right_belt_b", right(lambda: motor_mount("B")))],
             "phase2_page_turner": [(3, "cradle_mg90s", PARTS["cradle_mg90s"]), (1, "cradle_mg996r", PARTS["cradle_mg996r"]),
                                    (1, "lifter_finger", lifter_finger), (2, "clamp_finger", clamp_finger), (1, "page_arm", page_arm),
                                    (1, "rub_bracket", rub_bracket), (1, "rub_lever", rub_lever)]}
