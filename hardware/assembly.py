@@ -1,4 +1,4 @@
-"""The whole writing machine, for a clash check and for Fusion 360 (draft, 2026-11-27).
+"""The whole writing machine, for a clash check, and one STEP file of it (draft, 2026-11-27).
 
 Bought parts (rods, motors, base board, the open book) are plain shapes. The base board top is z = 0.
 The check moves the pen to the four corners of its travel and reports every pair of parts that overlap.
@@ -237,7 +237,6 @@ if __name__ == "__main__":
     shapes = {**static, **gantry(0.0, 0.0), **belts(0.0, 0.0)}
     children = []
     for name, shape in shapes.items():
-        shape = Rot(-90, 0, 0) * shape  # Fusion 360 shows Y as up; this model has Z up
         shape.label = name
         children.append(shape)
     export_step(Compound(children=children, label="writing_machine"), p.OUT / "assembly.step")

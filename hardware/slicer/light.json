@@ -1,0 +1,3 @@
+{"type":"process","name":"light","from":"User","inherits":"0.20mm Standard @BBL X1C","instantiation":"true",
+ "wall_loops":"2","sparse_infill_density":"10%","sparse_infill_pattern":"gyroid","enable_support":"1","support_type":"tree(auto)",
+ "compatible_printers":["Bambu Lab P1S 0.4 nozzle"]}

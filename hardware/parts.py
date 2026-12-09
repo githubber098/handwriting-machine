@@ -7,7 +7,8 @@ Each part has its own origin on the rod it rides or holds, with z = 0 at the rod
 point inward along +x; the right-side copies are mirrored in assembly.py.
 
 Run: uv run --no-project --python 3.12 --with build123d python hardware/parts.py
-It writes one STEP (for Fusion 360) and one STL (for the slicer) per part into hardware/out/.
+It writes one STEP (for FreeCAD or the cad viewer) and one STL per part into hardware/out/, and the print phases
+into hardware/out/print/.
 """
 from pathlib import Path
 
@@ -106,9 +107,10 @@ def pen_carriage():
     # Tensioner anchor in the middle: an M3 x 25 screw per belt goes through its block (head on the block's outer
     # face) and threads into the anchor. Turn it with a 2 mm hex key through the hole in the guide post.
     body += box(-2, 2, -BELT_Y - 6, BELT_Y + 6, H / 2, H / 2 + TENS_Z + 3.5)
-    for y, x in ((BELT_Y + TENS_Y, -L / 2 + 5), (-BELT_Y - TENS_Y, L / 2 - 5)):
+    for y, x, s, belt in ((BELT_Y + TENS_Y, -L / 2 + 5, 1, BELTS[0]), (-BELT_Y - TENS_Y, L / 2 - 5, -1, BELTS[1])):
+        body += box(x - 4, x + 4, *sorted((s * (BELT_Y + 5), s * (BELT_Y + 6.5))), H / 2, belt + 5)   # guide post 1.5 mm wider outward
         body -= bore_x(M3_TAP, 5, y=y, z=H / 2 + TENS_Z)
-        body -= bore_x(4.0, 10, x=x, y=y, z=H / 2 + TENS_Z)   # hex key hole through the guide post
+        body -= bore_x(3.0, 10, x=x, y=y, z=H / 2 + TENS_Z)   # hex key hole: 0.9 mm from the belt slot, 1.5 mm from the outside
     # Pen lift: a front plate with two arms that hold the 6 mm guide rods
     plate_y = -W / 2 - 3
     arms = (H / 2 + 4, -H / 2 - 14)  # z of the top and bottom arm centres; each arm is 5 thick
@@ -247,6 +249,8 @@ def idler_corner():
     """
     floor = -ROD_Z
     body = box(-12, 20, 0, 20, floor, 8) - bore_y(ROD + PRESS_H, 22, y=10, tear=True)   # through: rod end flush with the front face
+    # Window through the column, to save filament: 6 mm legs and floor, a 45 degree peak (no bridge), 8 mm under the rod
+    body -= box(-6, 14, -1, 21, floor + 6, -22) + Pos(4, 10, -22) * Rot(0, 45, 0) * Box(20 / 2 ** 0.5, 22, 20 / 2 ** 0.5)
     feet = box(-24, -12, 0, 20, floor, floor + 4) - bore_z(4.5, 5, -18, 10, floor + 2)
     return body + feet
 
@@ -275,7 +279,7 @@ def camera_plate():
     """Slides on the front end of the arm. The webcam hangs under the plate in front of the arm: a 1/4 inch tripod
     screw goes down through the hole (its head stays clear of the arm), or the webcam clips on the plate edge."""
     body = Box(30, 30, 30) - Box(20.4, 31, 20.4) - bore_z(M3_TAP, 32, x=6)   # pinch screw (M3 x 10), off the slot
-    body += Pos(0, -12.5, -20) * Box(50, 55, 10)
+    body += Pos(0, -12.5, -17.5) * Box(50, 55, 5)    # 5 mm: the webcam is light
     body -= bore_z(6.5, 11, y=CAM_Y, z=-20)
     return body
 
@@ -407,6 +411,22 @@ PARTS = {"pen_carriage": pen_carriage, "pen_slider": pen_slider, "y_carriage": y
          "belt_tensioner_a": belt_tensioner, "belt_tensioner_b": lambda: belt_tensioner("B"),
          "board_standoff": board_standoff, "fit_test": fit_test}
 
+def PHASES(right):
+    """What to print, in order. Phase 1 makes the machine write (set the first line by hand). Phase 2 adds the webcam
+    mast (it finds the ruled lines) and lifts the boards off the base board. Phase 3 is the page turner."""
+    return {"first": [(1, "fit_test", fit_test)],
+            "phase1_machine": [(1, "pen_carriage", pen_carriage), (1, "pen_slider", pen_slider),
+                               (1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
+                               (1, "motor_mount_left_belt_a", motor_mount), (1, "motor_mount_right_belt_b", right(lambda: motor_mount("B"))),
+                               (1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner)),
+                               (1, "belt_tensioner_a", belt_tensioner), (1, "belt_tensioner_b", lambda: belt_tensioner("B"))],
+            "phase2_camera": [(1, "mast_foot", mast_foot), (1, "arm_elbow", arm_elbow), (1, "camera_plate", camera_plate),
+                              (12, "board_standoff", board_standoff)],
+            "phase3_page_turner": [(3, "cradle_mg90s", PARTS["cradle_mg90s"]), (1, "cradle_mg996r", PARTS["cradle_mg996r"]),
+                                   (1, "lifter_finger", lifter_finger), (2, "clamp_finger", clamp_finger), (1, "page_arm", page_arm),
+                                   (1, "rub_bracket", rub_bracket), (1, "rub_lever", rub_lever)]}
+
+
 if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     for name, make in PARTS.items():
@@ -417,24 +437,15 @@ if __name__ == "__main__":
         export_stl(part, OUT / f"{name}.stl")
         bb = part.bounding_box()
         print(f"{name:14} {bb.size.X:6.1f} x {bb.size.Y:6.1f} x {bb.size.Z:6.1f} mm, volume {part.volume / 1000:6.1f} cm3")
-    # Print sets: out/print/now (the machine) and out/print/later (the page turner). Right-hand parts are mirrored.
+    # Print phases. Each phase adds parts and changes no part of an earlier phase: every later part bolts to holes that
+    # the earlier parts or the base board already have. Right-hand parts are mirrored. Profiles: hardware/slicer/.
     from build123d import Plane, mirror
-    import shutil
     right = lambda make: lambda: mirror(make(), Plane.YZ)
-    sets = {"first": [(1, "fit_test", fit_test)],
-            "now": [(1, "pen_carriage", pen_carriage), (1, "pen_slider", pen_slider),
-                    (1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
-                    (1, "motor_mount_left_belt_a", motor_mount), (1, "motor_mount_right_belt_b", right(lambda: motor_mount("B"))),
-                    (1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner)),
-                    (1, "belt_tensioner_a", belt_tensioner), (1, "belt_tensioner_b", lambda: belt_tensioner("B")),
-                    (1, "mast_foot", mast_foot), (1, "arm_elbow", arm_elbow), (1, "camera_plate", camera_plate),
-                    (12, "board_standoff", board_standoff)],
-            "later": [(3, "cradle_mg90s", PARTS["cradle_mg90s"]), (1, "cradle_mg996r", PARTS["cradle_mg996r"]),
-                      (1, "lifter_finger", lifter_finger), (2, "clamp_finger", clamp_finger), (1, "page_arm", page_arm),
-                      (1, "rub_bracket", rub_bracket), (1, "rub_lever", rub_lever)]}
-    shutil.rmtree(OUT / "print", ignore_errors=True)
-    for folder, items in sets.items():
-        (OUT / "print" / folder).mkdir(parents=True)
+    for folder, items in PHASES(right).items():
+        d = OUT / "print" / folder
+        d.mkdir(parents=True, exist_ok=True)
+        for f in d.glob("*.stl"):
+            f.unlink()                             # keep the sliced files: only the STLs are made again
         for n, name, make in items:
-            export_stl(make(), OUT / "print" / folder / f"{n}x_{name}.stl")
+            export_stl(make(), d / f"{n}x_{name}.stl")
         print(f"print/{folder}: {sum(n for n, _, _ in items)} parts")
