@@ -1,4 +1,4 @@
-"""Writing machine parts (draft, 2026-11-27).
+"""Writing machine parts (rewrite 2026-12-09: MDF risers under the frame corners, a bought gooseneck webcam holder).
 
 CoreXY on 8 mm rods with LM8UU bearings, GT2 6 mm belts on two levels, NEMA 17 motors, an SG90 pen lift.
 Units are mm. Z points up. The X rods run along X (across the open book); the Y rods run along Y.
@@ -22,6 +22,7 @@ LM8 = (15.0, 24.0)    # LM8UU outer diameter, length
 GUIDE = 6.0           # pen-lift guide rods (6 mm: no 3 mm rod sold at the Indian stores checked)
 M3 = 3.4              # clearance hole for M3
 M3_TAP = 2.8          # an M3 screw cuts its own thread in a PLA hole this size
+NEMA_HOLE = 4.5       # depth of the M3 threads in the motor face
 NEMA = (42.3, 31.0, 22.5, 40.0)  # NEMA 17 face, hole spacing, boss diameter, body length (17HS4401S: 40 mm)
 SG90 = (23.0, 12.5, 27.5)  # SG90 body length, width, tab hole spacing
 SG90_H = 22.7         # SG90 body height (the shaft side is the top)
@@ -32,7 +33,7 @@ LIFT_R = 14.0         # pen-lift horn: shaft to the tip that lifts the shelf
 PEN_D = 9.6           # Pilot V7 cartridge system: grip diameter, where the clamp holds it (JetPens)
 PEN_MAX = 12.0        # widest part of the barrel, which must pass the top arm (JetPens)
 GUIDE_X = 11.5        # guide rods left and right of the pen
-IDLER_H = 9.0         # one GT2 idler with its two washers, along its bolt
+IDLER_H = 8.5 + 2 * 0.6  # one GT2 idler (8.5 mm wide, typical: measure yours) and a 5 mm M3 washer under and over it
 
 # Fits for a typical FDM printer: change after a test print
 PRESS = 0.15          # press fit: hole this much bigger than the part
@@ -41,6 +42,15 @@ SLIDE = 0.35          # sliding fit
 
 # Layout (the notebook is 210 x 279.4 mm per page, so the open book is 420 x 279.4 mm)
 ROD_Z = 50.0          # rod centres above the base board: the carriage clears a 12 mm open book
+MDF = 12.0            # MDF thickness: the base board and the risers
+RISERS = {"front": 3, "back_A": 1, "back_B": 2}   # glued MDF layers under each frame corner: they replace printed columns
+
+
+def riser_top(where):
+    """Top of the MDF riser under a frame corner, from the rod centre. Each corner part sits on its riser and is held by
+    4 x 20 mm wood screws through its feet. Rod height errors from the MDF (about 0.5 mm) only tilt the rods a little:
+    the pen slides on its guides, and every belt height comes from the printed part, never from the MDF."""
+    return RISERS[where] * MDF - ROD_Z
 X_GAP = 40.0          # distance between the two X rods (along Y)
 WALL = 4.0
 H = LM8[0] + 2 * WALL  # height of every bearing block; its top is at z = H / 2
@@ -225,14 +235,14 @@ def motor_mount(belt="A"):
     for sx in (-1, 1):
         for sy in (-1, 1):
             plate -= bore_z(M3, 8, mx + sx * spacing / 2, my + sy * spacing / 2, plate_top - 3)
-    floor = -ROD_Z
+    floor = riser_top("back_" + belt)   # the motor body ends 4 mm above the riser
     walls = box(x0, x0 + WALL, y0, y1, floor, plate_top - 6) + box(x0, x1, y1 - WALL, y1, floor, plate_top - 6)
     clamp = box(min(-12, x0), 20, -20, y0, floor, 8) - bore_y(ROD + PRESS_H, 22, y=-10, tear=True)   # through: rod end flush at y = 0  # reaches the outer wall
     if belt == "A":
         other = idler_post(B_X, -10, BELTS[1], 8)      # belt B turns here, above the plate
     else:
         other = idler_post(IDLER_X, -14, BELTS[0], 8)  # belt A turns here, 5 mm in front of the raised plate
-    # Feet on three sides (M4 bolts through the base board): outer (2), inner back (1), front under the rod (2),
+    # Feet on three sides (wood screws into the riser): outer (2), inner back (1), front under the rod (2),
     # so belt tension cannot tip the tower
     feet = box(x0 - 12, x0, y0, y1, floor, floor + 4)
     feet += box(x1 - 4, x1 + 12, y1 - 14, y1, floor, floor + 4)
@@ -247,44 +257,10 @@ def idler_corner():
 
     Origin: the front end of the Y rod (the rod runs toward +y).
     """
-    floor = -ROD_Z
+    floor = riser_top("front")
     body = box(-12, 20, 0, 20, floor, 8) - bore_y(ROD + PRESS_H, 22, y=10, tear=True)   # through: rod end flush with the front face
-    # Window through the column, to save filament: 6 mm legs and floor, a 45 degree peak (no bridge), 8 mm under the rod
-    body -= box(-6, 14, -1, 21, floor + 6, -22) + Pos(4, 10, -22) * Rot(0, 45, 0) * Box(20 / 2 ** 0.5, 22, 20 / 2 ** 0.5)
     feet = box(-24, -12, 0, 20, floor, floor + 4) - bore_z(4.5, 5, -18, 10, floor + 2)
     return body + feet
-
-
-def mast_foot():
-    """Holds a 20 x 20 mm aluminium extrusion upright for the webcam (bought, about 450 mm long)."""
-    base = Box(60, 60, 5) + Pos(0, 0, 17.5) * Box(30, 30, 30)
-    base -= Pos(0, 0, 20) * Box(20.4, 20.4, 30)
-    for x in (-22, 22):
-        for y in (-22, 22):
-            base -= bore_z(4.5, 6, x, y) + bore_z(9, 2, x, y, 2.5)   # 1 mm counterbore: 4 mm under the head
-    base -= bore_x(M3_TAP, 32, y=6, z=25)  # pinch screw (M3 x 10), 6 mm off centre: it presses the face, not the slot
-    return base
-
-
-def arm_elbow():
-    """Joins the top of the mast to a second 20 x 20 extrusion that reaches over the book (both bought)."""
-    body = Box(30, 30, 30) + Pos(0, -25, 0) * Box(30, 20, 30)
-    body -= Pos(0, 0, -5) * Box(20.4, 20.4, 21)                 # mast goes in from below
-    body -= Pos(0, -25, 0) * Box(20.4, 21, 20.4)                # arm goes in from the front
-    body -= bore_x(M3_TAP, 32, y=6, z=-8) + bore_z(M3_TAP, 32, x=6, y=-25)   # pinch screws (M3 x 10), off the slots
-    return body
-
-
-def camera_plate():
-    """Slides on the front end of the arm. The webcam hangs under the plate in front of the arm: a 1/4 inch tripod
-    screw goes down through the hole (its head stays clear of the arm), or the webcam clips on the plate edge."""
-    body = Box(30, 30, 30) - Box(20.4, 31, 20.4) - bore_z(M3_TAP, 32, x=6)   # pinch screw (M3 x 10), off the slot
-    body += Pos(0, -12.5, -17.5) * Box(50, 55, 5)    # 5 mm: the webcam is light
-    body -= bore_z(6.5, 11, y=CAM_Y, z=-20)
-    return body
-
-
-CAM_Y = -27.5         # tripod hole: this far in front of the camera plate centre, past the arm socket
 
 
 def fit_test():
@@ -396,38 +372,54 @@ def rub_lever():
     return horn_hub() + Pos(0, -20, 0) * Box(8, 40, 4) + Pos(0, -42, -3) * Box(18, 15, 4)
 
 
-def board_standoff():
-    """Lifts a board 6 mm off the base board. Four under the Uno R3, four under the Uno Q (same UNO hole pattern),
-    four under the XL4015. An M3 x 25 bolt goes up through the base board, the standoff and the board, with a nut on top."""
-    return Cylinder(3, 6) - Cylinder(M3 / 2, 7)
-
-
 PARTS = {"pen_carriage": pen_carriage, "pen_slider": pen_slider, "y_carriage": y_carriage,
-         "motor_mount": motor_mount, "motor_mount_b": lambda: motor_mount("B"), "idler_corner": idler_corner, "mast_foot": mast_foot,
-         "arm_elbow": arm_elbow, "camera_plate": camera_plate,
+         "motor_mount": motor_mount, "motor_mount_b": lambda: motor_mount("B"), "idler_corner": idler_corner,
          "cradle_mg90s": lambda: servo_cradle(MG90S), "cradle_mg996r": lambda: servo_cradle(MG996R, **MG996R_FIT),
          "lifter_finger": lifter_finger, "clamp_finger": clamp_finger, "page_arm": page_arm,
          "rub_bracket": rub_bracket, "rub_lever": rub_lever,
          "belt_tensioner_a": belt_tensioner, "belt_tensioner_b": lambda: belt_tensioner("B"),
-         "board_standoff": board_standoff, "fit_test": fit_test}
+         "fit_test": fit_test}
 
 def PHASES(right):
-    """What to print, in order. Phase 1 makes the machine write (set the first line by hand). Phase 2 adds the webcam
-    mast (it finds the ruled lines) and lifts the boards off the base board. Phase 3 is the page turner."""
+    """What to print, in order. Phase 1 makes the machine write. Phase 2 is the page turner. (The webcam needs no print:
+    a bought gooseneck holder clamps to the base board edge.)"""
     return {"first": [(1, "fit_test", fit_test)],
             "phase1_machine": [(1, "pen_carriage", pen_carriage), (1, "pen_slider", pen_slider),
                                (1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
                                (1, "motor_mount_left_belt_a", motor_mount), (1, "motor_mount_right_belt_b", right(lambda: motor_mount("B"))),
                                (1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner)),
                                (1, "belt_tensioner_a", belt_tensioner), (1, "belt_tensioner_b", lambda: belt_tensioner("B"))],
-            "phase2_camera": [(1, "mast_foot", mast_foot), (1, "arm_elbow", arm_elbow), (1, "camera_plate", camera_plate),
-                              (12, "board_standoff", board_standoff)],
-            "phase3_page_turner": [(3, "cradle_mg90s", PARTS["cradle_mg90s"]), (1, "cradle_mg996r", PARTS["cradle_mg996r"]),
+            "phase2_page_turner": [(3, "cradle_mg90s", PARTS["cradle_mg90s"]), (1, "cradle_mg996r", PARTS["cradle_mg996r"]),
                                    (1, "lifter_finger", lifter_finger), (2, "clamp_finger", clamp_finger), (1, "page_arm", page_arm),
                                    (1, "rub_bracket", rub_bracket), (1, "rub_lever", rub_lever)]}
 
 
+# Every screw, bolt, nut and washer the build uses, by BOM name: (pieces per pack, {use: count}).
+# check.py compares these with BOM.csv: each BOM row must hold the total plus at least one spare.
+BOARD_HOLES = 12      # Uno R3, Uno Q and XL4015: 4 holes each. Each board stands on two M3 nuts per hole (4.8 mm)
+FASTENERS = {
+    "M3 x 10 mm button-head": (25, {"motors, 4 each": 8, "rub bracket": 2}),
+    "M3 x 16 mm button-head": (25, {"boards, down into the base board": BOARD_HOLES}),
+    "M3 x 25 mm button-head": (25, {"idlers": 6, "pen clamp": 1, "belt tensioners": 2}),
+    "M3 nuts": (25, {"pen clamp": 1, "under the boards, 2 per hole": 2 * BOARD_HOLES}),
+    "M3 washers": (25, {"idlers, one under and one over each": 12}),
+    "Wood screws, 4 x 20 mm": (1, {"motor mount feet": 10, "idler corner feet": 2}),
+    "Wood screws, 4 x 12 mm": (1, {"servo cradle flanges": 8}),
+}
+
+
+def screw_checks():
+    """Each screw reaches far enough and its tip stays inside the part or the MDF it goes into."""
+    plate = 6
+    assert 10 - plate <= NEMA_HOLE, "M3 x 10 bottoms out in the motor"
+    assert 10 < 25 - IDLER_H < 18 - 0.5, "M3 x 25 at an idler: too short, or longer than the post hole"
+    assert 16 - 1.6 - 2 * 2.4 < MDF, "M3 x 16 at a board comes out under the base board"
+    assert min(RISERS.values()) * MDF + MDF >= 20 - 4, "4 x 20 wood screw comes out under the base board"
+    assert 12 - 2 < MDF, "4 x 12 wood screw comes out under the base board"
+
+
 if __name__ == "__main__":
+    screw_checks()
     OUT.mkdir(exist_ok=True)
     for name, make in PARTS.items():
         part = make()

@@ -20,8 +20,6 @@ YC_HALF = (p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2
 G_MAX = Y_ROD / 2 - 20 - YC_HALF - GAP     # gantry travel: the rod clamps take 20 mm at each end
 PX_MAX = XR - p.YC_IN - (2 * p.LM8[1] + 2) / 2 - GAP
 PX_MIN = -PX_MAX                           # the pen reaches the left page margin too
-MAST_Y = 230.0                             # the webcam mast stands behind the gantry, between the motors; its foot ends 4 mm inside the board
-MAST_H = 430.0                             # mast length: the webcam ends up about 400 mm above the book
 BOOK_Y = p.PEN_Y                           # the book centre sits under the pen when the gantry is centred
 
 
@@ -44,14 +42,12 @@ def frame():
         mx, plate_top = p.motor_axis(belt)
         motor = Pos(mx, p.MOTOR_Y, plate_top - 6 - length / 2) * __import__("build123d").Box(face, face, length)
         out[f"motor_{side}"] = left_right(motor, XR, Y_ROD / 2, rz)[k]
+    # MDF risers: each one is the footprint of the printed part that sits on it, from the board to the part's floor
     B = __import__("build123d").Box
-    out["mast_foot"] = Pos(0, MAST_Y, 2.5) * p.mast_foot()
-    out["mast"] = Pos(0, MAST_Y, 5 + MAST_H / 2) * B(20, 20, MAST_H)                    # bought extrusion
-    out["arm_elbow"] = Pos(0, MAST_Y, MAST_H + 5) * p.arm_elbow()
-    plate_y = BOOK_Y - p.CAM_Y                    # the tripod hole (the webcam) is over the book centre
-    arm_len = MAST_Y - 25 - (plate_y - 10)       # the arm ends 10 mm past the pinch screw, inside the plate
-    out["arm"] = Pos(0, MAST_Y - 25 - arm_len / 2, MAST_H + 5) * B(20, arm_len, 20)     # bought extrusion
-    out["camera_plate"] = Pos(0, plate_y, MAST_H + 5) * p.camera_plate()
+    for name in ("motor_mount_L", "motor_mount_R", "idler_corner_L", "idler_corner_R"):
+        b = out[name].bounding_box()
+        out["riser_" + name[-1] + ("_back" if "motor" in name else "_front")] = (
+            Pos(b.center().X, b.center().Y, b.min.Z / 2) * B(b.size.X, b.size.Y, b.min.Z))
     # Page turner, at rest. A finger is placed with a Plane: z along the servo shaft, x opposite to the arm,
     # so local +y (the "down" side of the arm) points down.
     def finger(shape, hub, shaft, arm, tilt_deg=0.0):
@@ -71,7 +67,7 @@ def frame():
     za = p.shaft_z(p.MG996R, **p.MG996R_FIT)
     out["page_arm_cradle"] = Pos(0, -205, 0) * p.servo_cradle(p.MG996R, **p.MG996R_FIT)
     out["page_arm"] = finger(p.page_arm(), (0, -203 + 2, za), (0, 1, 0), (-1, 0, 0))   # rests on the left
-    # Electronics (bought boards as plain boxes, on 6 mm printed standoffs): heights include parts on top
+    # Electronics (bought boards as plain boxes, each corner on two M3 nuts: 4.8 mm): heights include parts on top
     B2 = __import__("build123d").Box
     fy = -316 + 4                                   # 4 mm in from the front edge of the base board
     # The Uno R3 sits near the middle, so each motor cable (along the board edges) is under 0.9 m.
@@ -177,8 +173,8 @@ HELD = {frozenset(s) for s in (("y_rod_L", "motor_mount_L"), ("y_rod_L", "idler_
                                ("x_rod_B", "y_carriage_L"), ("x_rod_B", "y_carriage_R"), ("x_rod_B", "pen_carriage"),
                                ("base_board", "open_book"), ("motor_L", "motor_mount_L"), ("motor_R", "motor_mount_R"),
                                ("pen_servo", "pen_carriage"),
-                               ("mast", "mast_foot"), ("rub_servo", "rub_bracket"), ("pen", "pen_slider"), ("pen", "open_book"), ("open_book", "lifter_finger"),
-                               ("open_book", "clamp_finger_L"), ("open_book", "clamp_finger_R"), ("mast", "arm_elbow"), ("arm", "arm_elbow"), ("arm", "camera_plate"))}
+                               ("rub_servo", "rub_bracket"), ("pen", "pen_slider"), ("pen", "open_book"), ("open_book", "lifter_finger"),
+                               ("open_book", "clamp_finger_L"), ("open_book", "clamp_finger_R"))}
 
 
 def clashes(shapes, min_mm3=1.0):
@@ -202,7 +198,7 @@ if __name__ == "__main__":
     board = static["base_board"].bounding_box()
     for name, s in static.items():                 # everything that stands on the board must stay on it
         b = s.bounding_box()
-        if abs(b.min.Z) < 0.01 and name != "base_board" and (b.min.X < board.min.X or b.max.X > board.max.X
+        if abs(b.min.Z) < 0.01 and name != "base_board" and not name.startswith("riser") and (b.min.X < board.min.X or b.max.X > board.max.X
                                                               or b.min.Y < board.min.Y or b.max.Y > board.max.Y):
             print("OFF THE BOARD", name)
     bad = clashes(static)

@@ -57,24 +57,8 @@ def belt_tensioner_b():
     return _pla(p.belt_tensioner("B"), "belt_tensioner_b")
 
 
-@model
-def mast_foot():
-    return _pla(p.mast_foot(), "mast_foot")
 
 
-@model
-def arm_elbow():
-    return _pla(p.arm_elbow(), "arm_elbow")
-
-
-@model
-def camera_plate():
-    return _pla(p.camera_plate(), "camera_plate")
-
-
-@model
-def board_standoff():
-    return _pla(p.board_standoff(), "board_standoff")
 
 
 @model
@@ -118,7 +102,7 @@ def fit_test():
 
 
 ALL = [pen_carriage, pen_slider, y_carriage, motor_mount_a, motor_mount_b, idler_corner, belt_tensioner_a,
-       belt_tensioner_b, mast_foot, arm_elbow, camera_plate, board_standoff, cradle_mg90s, cradle_mg996r,
+       belt_tensioner_b, cradle_mg90s, cradle_mg996r,
        lifter_finger, clamp_finger, page_arm, rub_bracket, rub_lever, fit_test]
 
 if __name__ == "__main__":
