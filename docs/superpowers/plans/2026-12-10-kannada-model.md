@@ -21,3 +21,9 @@ Do not start heavy CPU jobs before 2:00 PM on 2026-12-11 (the Hindi run). Tasks 
 10. Decide the tokens (spec section 2) from how the owner draws vowel signs, ottu and arkavattu. **Done 2026-12-10.**
 11. Tune the tracer again on held-out owner words (`python -m hw.model.ktrace_score --sessions data/sessions`). **Done 2026-12-10.**
 12. Next prompt batch with the fixed filter (spec section 6), only when the owner asks.
+
+## Added 2026-12-10 (evening)
+- **First run, ready.** `data/run/kannada1.sh` waits for the Hindi run to end, then runs the IIIT prep (12,000 scans), the font prep (6,000 words), Chars74K, fonts and finetune stages, and the check sheet. It measures the seconds per step and fits all steps before 4:30 PM on 2026-12-11. Progress: `data/run/STATUS-K.md`. It does not run the self stage.
+- **Prompt filter, done.** The filter drops one-article names and case endings after numbers and brackets. The live list stays the same until the owner asks for a new batch.
+- **Self-stage shape check, done.** `kshape`: each kept word must be near its own font shape.
+- **Notebook style: waits for the owner.** Photograph 2 or 3 Kannada notebook pages into `data/notebook/inbox`. Then run `hw notebook import --script kannada`, label the pages, and run `hw notebook stats` and `hw model calibrate --script kannada`.
