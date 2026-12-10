@@ -441,7 +441,12 @@ def cmd_model_prep_self(a):
             sys.exit(f"Error: {len(own)} Kannada samples. Write more on the iPad first (hw serve --port 8002).")
         per = [np.ptp(np.cumsum(i.offsets[:, 0])) / len(units(i.text)) for i in own if " " not in i.text.strip()]
         height = owner_scale(own)[0]
-        size = (float(np.percentile(per, 5)), float(np.percentile(per, 95)), height)
+        from hw.model import kshape
+        from hw.model.strokes import from_offsets
+        fonts = sorted((ROOT / "data/fonts/kannada").glob("*.ttf"))
+        shape = kshape.limit([(from_offsets(i.offsets), i.text) for i in own if " " not in i.text.strip()], fonts)
+        print(f"shape limit {shape:.2f} px (the owner's {kshape.KEEP}th percentile)")
+        size = (float(np.percentile(per, 5)), float(np.percentile(per, 95)), height, shape, tuple(map(str, fonts)))
         text = (a.corpus / "kannada.txt").read_text(encoding="utf-8")
         if not (a.ckpt or MODEL / "kannada-fonts.best.ckpt").exists():
             sys.exit("Error: data/model/kannada-fonts.best.ckpt is missing. Run the kannada fonts stage first.")

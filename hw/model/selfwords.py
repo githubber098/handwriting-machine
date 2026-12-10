@@ -51,15 +51,21 @@ def words_for_kannada(text: str, n: int) -> list[str]:
     return [w for w in top if len(units(w)) >= 3 and len(w) <= 12 and w not in check and w not in SHEET_WORDS_KAN][:n]
 
 
-def size_ok(strokes: list[np.ndarray], word: str, size: tuple[float, float, float]) -> bool:
+def size_ok(strokes: list[np.ndarray], word: str, size: tuple) -> bool:
     """Model K's check in place of OCR (no OCR reads Kannada): the word's width per akshara is in the owner's
     (low, high) range, and its 10-90 percentile height is 0.6 to 1.6 times the owner's. A skipped or repeated
-    letter is the spelling check's job; this check finds scribbles, run-on tails and squashed words."""
+    letter is the spelling check's job; this check finds scribbles, run-on tails and squashed words.
+    size (low, high, height, shape limit, font paths) also needs the shape check (kshape)."""
     from hw.units import units
-    lo, hi, height = size
+    lo, hi, height = size[:3]
     p = np.concatenate(strokes)
     h = float(np.percentile(p[:, 1], 90) - np.percentile(p[:, 1], 10))
-    return lo <= float(np.ptp(p[:, 0])) / len(units(word)) <= hi and 0.6 * height <= h <= 1.6 * height
+    if not (lo <= float(np.ptp(p[:, 0])) / len(units(word)) <= hi and 0.6 * height <= h <= 1.6 * height):
+        return False
+    if len(size) > 3:  # (..., shape limit, fonts): the word must look like itself in a font (kshape)
+        from hw.model.kshape import distance
+        return distance(strokes, word, [Path(f) for f in size[4]]) <= size[3]
+    return True
 
 
 def ocr_many(pngs: list[str]) -> dict[str, str]:
