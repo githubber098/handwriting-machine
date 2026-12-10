@@ -1006,7 +1006,7 @@ def main():
     c.add_argument("--best", type=int, default=0, help="write N tries per word and show the 3 that OCR reads best (Hindi only)")
     c.set_defaults(f=cmd_model_sheet)
     c = md.add_parser("calibrate", help="match the model's letter size and slant to the notebook")
-    c.add_argument("--script", choices=["roman", "devanagari"], default="roman")
+    c.add_argument("--script", choices=["roman", "devanagari", "kannada"], default="roman")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.add_argument("--stats", type=Path, default=ROOT / "data/notebook/stats.json")
     c.add_argument("--out", type=Path, default=None, help="default: data/model/calibration.json, or calibration-devanagari.json")
