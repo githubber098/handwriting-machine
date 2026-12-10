@@ -501,10 +501,11 @@ def cmd_model_prep_kannada(a):
     if a.what == "c74":
         r = kprep.prep_chars74k(a.chars74k / "Kannada/Hnd/Trj", a.chars74k / "labels.json", MODEL / "kannada-c74.npz", h, step)
     elif a.what == "iiit":
-        r = kprep.prep_iiit(a.iiit, MODEL / "kannada-iiit.npz", h, step, a.workers)
+        r = kprep.prep_iiit(a.iiit, MODEL / "kannada-iiit.npz", h, step, a.workers, a.limit)
     else:
         text = (a.corpus / "kannada.txt").read_text(encoding="utf-8")
-        r = kprep.prep_fonts(text, sorted(a.fonts.glob("*.ttf")), MODEL / "kannada-fonts.npz", h, step, workers=a.workers)
+        r = kprep.prep_fonts(text, sorted(a.fonts.glob("*.ttf")), MODEL / "kannada-fonts.npz", h, step, n=a.words,
+                             workers=a.workers)
     print(r)
 
 
@@ -925,7 +926,10 @@ def main():
     c.add_argument("--chars74k", type=Path, default=ROOT / "data/chars74k")
     c.add_argument("--iiit", type=Path, default=ROOT / "data/iiit-kannada/kannada")
     c.add_argument("--fonts", type=Path, default=ROOT / "data/fonts/kannada")
+    c.add_argument("--corpus", type=Path, default=ROOT / "data/corpus")
     c.add_argument("--workers", type=int, help="processes (default: all cores; heavy, so not during another run)")
+    c.add_argument("--limit", type=int, help="iiit: only the first N scans of train.txt")
+    c.add_argument("--words", type=int, default=20_000, help="fonts: the N most common corpus words")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_prep_kannada)
     c = md.add_parser("prep-cpar", help="trace the CPAR-2012 Devanagari scans into pretraining items for model H")
