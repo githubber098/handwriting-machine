@@ -5,6 +5,9 @@ __pycache__/
 .superpowers/
 .pytest_cache/
 collector/prompts.json
+collector/prompts.fixed
+collector/prompts-*.json
+collector/prompts-*.fixed
 data/notebook/
 data/iam/
 data/model/

@@ -158,6 +158,50 @@ def _prompt_grams(p: Prompt) -> Counter:
     return Counter({(p.script, n, g): k for n in (1, 2, 3) for g, k in c[n].items()})
 
 
+POSTPOSITIONS = ("से", "का", "की", "के", "को", "में", "ने", "पर", "तक", "साहब")  # and a title after a name
+HELPERS = ("था", "थी", "थे", "है", "हैं")  # helper verbs: हुआथा
+# A pronoun takes its postposition in one word (उससे, मैंने); some joined forms are normal words of their own.
+JOIN_OK = {"उस", "इस", "जिस", "किस", "उन", "इन", "जिन", "किन", "आप", "तुम", "हम", "मुझ", "तुझ", "मैं", "तू", "उसी", "इसी",
+           "किसी", "उन्हीं", "इन्हीं", "उन्हों", "इन्हों", "जिन्हों", "किन्हों", "सब", "कर", "मै",
+           "जब", "तब", "अब", "कब", "अभी", "तभी", "जभी", "यहाँ", "वहाँ", "कहाँ"}  # जबसे, अभीतक: fine (owner, 2026-12-10)
+
+
+def is_joined(word: str, counts: Counter) -> bool:
+    """True for a word and its postposition or helper verb written as one (आदमीसे, हुआथा): old texts do this,
+    the owner does not (2026-12-10).
+
+    The stem must be a corpus word at least as common alone, or end in a common word (कर्मक्षेत्रमें). Before ने
+    and के, a verb root (it has a ना, ता, ते or कर form) makes a normal word: रहने, समझाने.
+    """
+    for p in POSTPOSITIONS + HELPERS:
+        stem = word[:-len(p)]
+        if not word.endswith(p) or not stem or stem in JOIN_OK or (p in HELPERS and len(stem) < 3):
+            continue
+        known = counts[stem] >= max(1, counts[word]) or any(counts[stem[i:]] >= 3 for i in range(2, len(stem) - 3))  # a tail of 4+ characters
+        if not known or (p in ("ने", "के") and any(counts[stem + e] for e in ("ना", "ता", "ते", "कर"))):
+            continue
+        return True
+    return False
+
+
+def split_sentences(prompts: list[Prompt]) -> list[Prompt]:
+    """Each sentence becomes its words, as word prompts; each text comes once.
+
+    The owner asked for words one by one: an error in one word made them write the whole sentence again (2026-12-10).
+    A word keeps the id a word prompt of the same text has, so it counts as the same prompt.
+    """
+    out, seen = [], set()
+    for p in prompts:
+        parts = [p] if p.kind != "sentence" else [
+            Prompt(f"{p.script}-word-{hashlib.sha1(w.encode('utf-8')).hexdigest()[:8]}", w, p.script, "word")
+            for w in words_of(p.text, p.script)]
+        for q in parts:
+            if q.id not in seen:
+                seen.add(q.id)
+                out.append(q)
+    return out
+
+
 def order_for_coverage(prompts: list[Prompt], targets: set, have: Counter, need: int = 3) -> list[Prompt]:
     """Lazy greedy: next comes the prompt that adds the most missing target instances per unit written.
 

@@ -53,7 +53,8 @@ def _batch(items: list[Item], norm: list[float], device: str, script: str = "rom
         o[:, :2] = (o[:, :2] - norm[:2]) / norm[2:]
         seq[k, :len(o)] = o
         mask[k, :len(o) - 1] = True
-        text[k, :len(i.text)] = encode(i.text, script)
+        e = encode(i.text, script)
+        text[k, :len(e)] = e
     seq, text = torch.from_numpy(seq).to(device), torch.from_numpy(text).to(device)
     return seq[:, :-1], seq[:, 1:], torch.from_numpy(mask).to(device), text
 
@@ -96,9 +97,10 @@ def _save(path: Path, data: dict):
 def load_model(ckpt: Path, device: str = "cpu") -> tuple[Synthesis, dict]:
     data = torch.load(ckpt, map_location=device, weights_only=True)
     script = data.get("script", "roman")  # checkpoints from before model H have no script
-    net = Synthesis(len(VOCABS[script]) + 1, **data["sizes"]).to(device)
+    vocab = data["model"]["cell1.weight_ih"].shape[1] - 3  # a model H from before JOINED has fewer ids
+    net = Synthesis(vocab, **data["sizes"]).to(device)
     net.load_state_dict(data["model"])
-    net.script = script
+    net.script, net.joined = script, vocab == len(VOCABS[script]) + 1
     return net, {k: v for k, v in data.items() if k not in ("model", "optim")} | {"script": script}
 
 
@@ -119,6 +121,9 @@ def run(items: list[Item], ckpt: Path, cfg: Config, device: str, init: Path | No
         if data.get("script", "roman") != script:  # model H from model A: new letter columns
             from hw.model.transfer import transfer
             model = transfer(model, len(VOCABS[script]) + 1, sizes)
+        elif script == "devanagari":
+            from hw.model.transfer import widen
+            model = widen(model, sizes)
         data = {"model": model}
     else:
         data, sizes, norm = {}, dict(cfg.sizes), _norm(train_items)

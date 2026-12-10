@@ -19,7 +19,7 @@ CLASSES = dict(zip(range(11, 60), [
     "क्ष", "त्र", "ज्ञ"]))  # class folder -> text; checked by eye on the scans (53 ष, 54 स, 55 श)
 SIZE = 128  # the 32 px scans are traced at 4x
 SPUR = 6  # px: shorter loose ends are thinning noise
-TURN = -0.7  # a stroke goes on through a junction unless it must turn back more than about 135 degrees
+TURN = -0.95  # a stroke goes on through a junction unless it must turn straight back
 MIN_STROKE = 8  # px: shorter strokes are bits of a junction
 _NB = [(-1, 0), (-1, 1), (0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1)]  # P2..P9, clockwise from north
 
@@ -136,35 +136,103 @@ def _headline(sk: np.ndarray) -> tuple[np.ndarray, list[np.ndarray]]:
 
 
 def trace(ink: np.ndarray) -> list[np.ndarray]:
-    """Strokes (x, y) in pixels, in a guessed pen order: the letters left to right, then the headline."""
+    """Strokes (x, y) in pixels, in a guessed pen order: the letters left to right, then the headline.
+
+    As the owner writes (2026-12-09): each vertical stem is its own stroke, the rest of a letter is 1 or 2 strokes
+    that never go back over a line, and the headline comes last."""
     sk, head = _headline(thin(ink))
     chains = _branches(sk)
     if not chains:
         return [_smooth(s) for s in head]
-    rest = chains
-    strokes = []
+    ys = np.nonzero(ink)[0]
+    stems, rest = _stems(chains, float(np.ptp(ys)) if len(ys) else 0.0)
+    strokes = stems + _trails(rest)
+    strokes = [s for s in strokes if np.hypot(*np.diff(s, axis=0).T).sum() >= MIN_STROKE] or strokes
+    strokes = _join_headline(strokes, head) + _dots(ink, strokes)
+    strokes.sort(key=_pen_order(head))
+    return [_smooth(s) for s in strokes + head]
+
+
+STEM = 0.4  # a near-vertical line at least this share of the ink height is a stem
+NEAR = 2.5  # px: chain ends this near meet at one junction
+
+
+def _vertical(c: np.ndarray) -> bool:
+    d = c[-1] - c[0]
+    return abs(d[1]) > 3 * abs(d[0])
+
+
+def _stems(chains: list[np.ndarray], height: float) -> tuple[list[np.ndarray], list[np.ndarray]]:
+    """(stems top to bottom, the other chains). A stem is near-vertical chains that meet end to end, going down."""
+    rest, stems = list(chains), []
+    for c in sorted((c for c in chains if _vertical(c)), key=len, reverse=True):
+        if not any(c is r for r in rest):
+            continue
+        rest = [r for r in rest if r is not c]
+        line, used = [c if c[-1][1] >= c[0][1] else c[::-1]], []
+        for down in (True, False):
+            while True:
+                tip = line[-1][-1] if down else line[0][0]
+                nxt = next(((r, r if (r[0][1] <= r[-1][1]) == down else r[::-1]) for r in rest if _vertical(r)
+                            and min(np.hypot(*(r[0] - tip)), np.hypot(*(r[-1] - tip))) <= NEAR), None)
+                if nxt is None:
+                    break
+                r, cand = nxt
+                if np.hypot(*((cand[0] if down else cand[-1]) - tip)) > NEAR:
+                    break
+                rest = [k for k in rest if k is not r]
+                used.append(r)
+                line = line + [cand] if down else [cand] + line
+        s = np.concatenate(line)
+        d = s[-1] - s[0]
+        if d[1] >= STEM * height and abs(d[0]) <= 0.3 * d[1]:
+            stems.append(s)
+        else:
+            rest += [c] + used
+    return stems, rest
+
+
+def _trails(chains: list[np.ndarray]) -> list[np.ndarray]:
+    """Strokes that use each chain once: from a free end, on through each junction by the straightest way.
+    Free ends first, leftmost first; no stroke goes back over a chain."""
+    rest, out = list(chains), []
+
+    def free(p):
+        return sum(np.hypot(*(q - p)) <= NEAR for r in rest for q in (r[0], r[-1])) == 1
     while rest:
-        first = min(rest, key=lambda k: _orient(k)[0][0])  # the leftmost start next
-        rest = [k for k in rest if k is not first]
-        stroke = [_orient(first)]
-        while True:  # go on through a junction, by the straightest way
+        ends = [cand for r in rest for cand in (r, r[::-1]) if free(cand[0])]
+        first = min(ends or [_orient(r) for r in rest], key=lambda c: c[0][0])
+        rest = [r for r in rest if not (r is first or r[::-1] is first or np.array_equal(r, first) or np.array_equal(r[::-1], first))]
+        stroke = [first]
+        while True:
             end, d = stroke[-1][-1], _direction(stroke[-1], True)
             best = None
             for k in rest:
                 for cand in (k, k[::-1]):
-                    if np.hypot(*(cand[0] - end)) <= 2.5:
-                        turn = float(d @ _direction(cand, False))
+                    if np.hypot(*(cand[0] - end)) <= NEAR:
+                        turn = -float(d @ _direction(cand, False))  # _direction(at_end=False) points out of the start, back at the junction
                         if turn > TURN and (best is None or turn > best[0]):
                             best = (turn, k, cand)
             if best is None:
                 break
             rest = [k for k in rest if k is not best[1]]
             stroke.append(best[2])
-        strokes.append(np.concatenate(stroke))
-    strokes = [s for s in strokes if np.hypot(*np.diff(s, axis=0).T).sum() >= MIN_STROKE] or strokes
-    strokes = _join_headline(strokes, head) + _dots(ink, strokes)
-    strokes.sort(key=lambda s: s[:, 0].min())
-    return [_smooth(s) for s in strokes + head]
+        out.append(np.concatenate(stroke))
+    return out
+
+
+def _pen_order(head: list[np.ndarray]):
+    """Sort key: left to right by the left end, but a mark over the headline by its middle, so it comes after
+    the letter under it. The owner writes the ि stem, then the letter, then the hook; the left-end order put the
+    hook before the stem in 36% of the traced font words, against 1% of the owner's (2026-12-09)."""
+    if not head:
+        return lambda s: s[:, 0].min()
+    top = float(np.median(np.concatenate(head)[:, 1]))
+
+    def key(s):
+        over = s[:, 1].min() < top - HEAD_BAND and s[:, 1].max() <= top + 2 * HEAD_BAND + 2
+        return s[:, 0].mean() if over else s[:, 0].min()
+    return key
 
 
 def _join_headline(strokes: list[np.ndarray], head: list[np.ndarray]) -> list[np.ndarray]:

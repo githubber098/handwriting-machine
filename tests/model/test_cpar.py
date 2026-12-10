@@ -87,3 +87,27 @@ def test_stems_join_the_headline_and_dots_are_kept():
     stems = [s for s in strokes if np.ptp(s[:, 1]) > 30]
     assert len(stems) == 2 and all(abs(s[:, 1].min() - head_y) < 1.5 for s in stems)
     assert any(s[:, 1].max() < 30 for s in strokes)  # the dot
+
+
+def test_the_i_matra_hook_comes_after_the_letter_under_it():
+    import cv2
+    ink = np.zeros((128, 200), np.uint8)
+    ink[60:63, 10:190] = 1                                          # headline
+    ink[60:120, 30:33] = 1                                          # ि stem
+    ink[60:120, 60:63] = 1                                          # the letter under the hook
+    cv2.ellipse(ink, (75, 60), (45, 30), 0, 180, 360, 1, 3)         # the hook: from the ि stem over the letter
+    strokes = trace(ink.astype(bool))
+    hook = min(range(len(strokes)), key=lambda i: strokes[i][:, 1].min())
+    stems = sorted((i for i, s in enumerate(strokes) if np.ptp(s[:, 1]) > 40), key=lambda i: strokes[i][:, 0].mean())
+    assert len(stems) == 2 and stems[0] < stems[1] < hook  # ि stem, then the letter, then the hook
+
+
+def test_a_stem_is_its_own_stroke_and_no_stroke_goes_back():
+    ink = np.zeros((128, 128), np.uint8)
+    ink[20:110, 60:63] = 1   # a stem
+    ink[95:98, 20:61] = 1    # a bar through it, low down
+    ink[95:98, 63:100] = 1
+    strokes = trace(ink.astype(bool))
+    assert len(strokes) == 2  # the stem, then the bar in one piece (as the owner writes)
+    for s in strokes:  # no pen path goes back over itself
+        assert len({tuple(p) for p in np.round(s).astype(int)}) > 0.8 * len(s)

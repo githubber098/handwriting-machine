@@ -15,12 +15,13 @@ from pathlib import Path
 
 from hw.corpus import fetch_corpus
 from hw.coverage import DEFAULT_TOP, coverage, wanted, written
-from hw.ngrams import count
-from hw.prompts import build_prompts, capital_letter_prompts, capital_prompts, order_for_coverage, write_prompts
+from hw.ngrams import count, words_of
+from hw.prompts import (MIN_WORD_COUNT, build_prompts, capital_letter_prompts, capital_prompts, is_joined, order_for_coverage,
+                        split_sentences, write_prompts)
 
 CAPITAL_NEED = 40  # samples wanted of each capital chosen with --capitals
 from hw.sessions import SessionError, load_sessions, save_upload
-from hw.units import SCRIPTS
+from hw.units import SCRIPTS, units
 
 ROOT = Path(__file__).resolve().parent.parent
 NOTEBOOK = ROOT / "data/notebook"
@@ -53,7 +54,8 @@ def cmd_corpus_stories(a):
 
 
 def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need: int = 3, capitals: str = "",
-                    capital_letters: int = 0, weak_dir: Path = MODEL) -> int:
+                    capital_letters: int = 0, weak_dir: Path = MODEL, max_words: int | None = None,
+                    skip: set[str] = frozenset()) -> int:
     """Write the prompt list, best new coverage per unit first, counted against the samples already written.
 
     First come single Roman capitals, until each has `capital_letters` samples; then words for the chosen
@@ -63,13 +65,23 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
     for s in scripts:  # everyday text (Hindi spec 5.1), when it was fetched
         if (corpus / f"{s}-stories.txt").exists():
             texts[s] += "\n" + (corpus / f"{s}-stories.txt").read_text(encoding="utf-8")
-    candidates = mix([build_prompts(texts[s], s) for s in scripts])
+    candidates = split_sentences(mix([build_prompts(texts[s], s) for s in scripts]))
+    words = {s: Counter(words_of(texts[s], s)) for s in scripts}  # no joined noun and postposition (owner, 2026-12-10)
+    # A word from a sentence must be common too (MIN_WORD_COUNT), or corpus typos come in: उनकामुख, मालून.
+    candidates = [p for p in candidates if p.kind != "word" or
+                  (not is_joined(p.text, words[p.script]) and words[p.script][p.text] >= MIN_WORD_COUNT)]
     samples = load_sessions(sessions) if sessions.exists() else []
     done = {x.prompt_id for x in samples}
-    candidates = [p for p in candidates if p.id not in done]
-    if "devanagari" in scripts:
-        # Model H does not join pieces (Hindi spec 6), so single aksharas and pairs only cost screens.
-        candidates = [p for p in candidates if p.script != "devanagari" or p.kind not in ("unit", "pair")]
+    # A word written before may come again: the owner's extra samples of a hard letter help (2026-12-10).
+    candidates = [p for p in candidates if (p.id not in done or p.kind == "word") and p.id not in skip]
+    # Models H and K do not join pieces (Hindi spec 6), so single aksharas and pairs only cost screens.
+    candidates = [p for p in candidates if p.script == "roman" or p.kind not in ("unit", "pair")]
+    if "kannada" in scripts:  # words only (owner); a word of one article is often a name (ಸ್ಟಾನಿಸ್ಲಾವಸ್ಕಿ)
+        spread = Counter(w for line in texts["kannada"].splitlines() for w in set(words_of(line, "kannada")))
+        # No year (೨೦೧೮), no initial (ಪಿ), no loanword with a final virama (ಫ್ರೆಂಚ್): Kannada words end in a vowel.
+        candidates = [p for p in candidates if p.script != "kannada" or (
+            p.kind == "word" and spread[p.text] >= 3 and len(units(p.text)) > 1
+            and not p.text.endswith("್") and not any(c.isdigit() for c in p.text))]
     targets, have = set(), Counter()
     for s in scripts:
         counts = count(texts[s], s)
@@ -77,9 +89,22 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
         have.update({(s, n, g): v for n, c in written(samples, s).items() for g, v in c.items()})
         weak_file = weak_dir / f"weak-{s}.json"
         if weak_file.exists():  # after `hw model probe`: only what model H spells wrong, `need` more samples each
-            weak = set(json.loads(weak_file.read_text(encoding="utf-8"))["units"])
-            t = {k for k in t if weak & set(k[2])}
-            have.update({k: -have[k] for k in t})
+            data = json.loads(weak_file.read_text(encoding="utf-8"))
+            # The owner's notes on words model H wrote badly: the bad letters of each are weak too (2026-12-10).
+            weak = set(data["units"]) | {u for f in data.get("feedback", []) for u in f["letters"]}
+            # A weak letter is a target even when it is too rare for the 90% set (धु, क्ति: 2026-12-10).
+            t = {(s, 1, (u,)) for u in weak}  # the letters only: pairs with a common weak letter pulled in 200+ words
+            # Only samples written since the weak list was set count, `need` each (2026-12-10: with none counted,
+            # the same 250 words came back after the owner wrote them all).
+            since, fresh = data.get("since", "9999"), Counter()
+            if sessions.exists():
+                made = {}
+                for f in sessions.glob("hw-session-*.json"):
+                    d = json.loads(f.read_text(encoding="utf-8"))
+                    made[d.get("session_id", "")] = d.get("created", "")
+                recent = [x for x in samples if made.get(x.session_id, "") >= since]
+                fresh = Counter({(s, n, g): v for n, c in written(recent, s).items() for g, v in c.items()})
+            have.update({k: fresh[k] - have[k] for k in t})
         targets |= t
     out = order_for_coverage(candidates, targets, have, need)
     caps = Counter(c for x in samples if x.script == "roman" for c in x.text if c.isupper())
@@ -90,15 +115,40 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
     if "devanagari" in scripts:  # sentence prompts drop the danda, so it gets prompts of its own
         dandas = Counter(c for x in samples if x.script == "devanagari" for c in x.text if c == "।")
         out = capital_letter_prompts(dandas, need, done, letters="।", script="devanagari") + out
+    if max_words is not None:  # the owner asks for a set number of words at a time (2026-12-10)
+        total, cut = 0, 0
+        for cut, x in enumerate(out):
+            total += len(x.text.split())
+            if total > max_words:
+                break
+        else:
+            cut = len(out)
+        out = out[:cut]
     write_prompts(out, out_path)
     return len(out)
 
 
 def cmd_prompts(a):
+    words, skip = a.max_words, set()
+    fixed = a.out.with_suffix(".fixed")
+    if words is not None and fixed.exists():  # a batch: words sent since the list was fixed count against the cap
+        since = fixed.stat().st_mtime
+        for f in a.sessions.glob("*.json"):
+            if f.stat().st_mtime > since:
+                for x in json.loads(f.read_text(encoding="utf-8"))["samples"]:
+                    if x["script"] not in a.scripts:  # the other script's server writes to the same folder
+                        continue
+                    skip.add(x["prompt_id"])
+                    words -= len(x["text"].split())
+        print(f"{len(skip)} prompts sent in this batch; {max(words, 0)} words left")
     try:
-        n = rebuild_prompts(a.corpus, a.sessions, a.out, a.scripts, a.need, a.capitals, a.capital_letters)
+        n = rebuild_prompts(a.corpus, a.sessions, a.out, a.scripts, a.need, a.capitals, a.capital_letters,
+                            max_words=None if words is None else max(words, 0), skip=skip)
     except SessionError as e:
         sys.exit(f"Error: {e}")
+    if words is not None and not fixed.exists():
+        fixed.write_text("The prompt list is a batch of a set number of words. Delete this file to let hw serve "
+                         "reorder the list after each upload again.\n", encoding="utf-8")
     print(f"{n} prompts written to {a.out}, best new coverage first")
 
 
@@ -144,6 +194,18 @@ class Handler(NoStoreHandler):
     capitals = ""  # set by serve --capitals
     capital_letters = 0  # set by serve --capital-letters
 
+    def do_GET(self):
+        if self.path.split("?")[0] == "/prompts.json":  # serve --prompts picks the list, so app.js stays the same
+            body = self.prompts_out.read_bytes() if self.prompts_out.exists() else None
+            if body is None:
+                return self.send_error(404)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        return super().do_GET()
+
     def do_POST(self):
         if self.path != "/upload":
             return self.send_error(404)
@@ -155,7 +217,9 @@ class Handler(NoStoreHandler):
         except SessionError as e:
             return self.send_error(400, str(e))
         print(f"Saved {path.name}")
-        if self.prompts_out.exists():
+        if self.prompts_out.with_suffix(".fixed").exists():
+            print("Prompt list is fixed (prompts.fixed): not reordered")
+        elif self.prompts_out.exists():
             # New samples change what is missing, so put the most useful prompts first again.
             try:
                 scripts = {p["script"] for p in json.loads(self.prompts_out.read_text(encoding="utf-8"))}
@@ -272,6 +336,7 @@ def cmd_serve(a):
     Handler.need = a.need
     Handler.capitals = a.capitals
     Handler.capital_letters = a.capital_letters
+    Handler.prompts_out = a.prompts
     handler = functools.partial(Handler, directory=str(ROOT / "collector"))
     http.server.ThreadingHTTPServer(("0.0.0.0", a.port), handler).serve_forever()
 
@@ -353,8 +418,72 @@ def cmd_model_prep_self(a):
     text = "\n".join(f.read_text(encoding="utf-8") for f in sorted(a.corpus.glob("devanagari*.txt")))
     height = owner_scale(owner_items(a.sessions, "devanagari"))[0]
     deadline = time.time() + a.hours * 3600 if a.hours else None
-    prep(CKPT["devanagari"], words_for(text, a.words), MODEL / "selfwords.npz", height, a.keep, a.tries,
+    prep(a.ckpt or CKPT["devanagari"], words_for(text, a.words), MODEL / "selfwords.npz", height, a.keep, a.tries,
          workers=a.workers, deadline=deadline, pass_=a.pass_)
+
+
+TRACE_COVER = 0.5  # 3% of the owner's words have a headline over less than half the word; 24% of the IIIT traces do (2026-12-09)
+
+
+HINDI_FINETUNE_STEPS = 10_000  # 3,000 stopped while validation still got better (2026-12-10); early stop ends it
+OWNER_SHARE = 0.25  # the owner's words, repeated, are about this share of the self stage's words
+
+
+def _covered(items):
+    """The items whose headline covers at least TRACE_COVER of the word: a shorter one is a bad trace."""
+    from hw.model.strokes import from_offsets
+    from hw.model.write import headline_cover
+    keep = [i for i in items if headline_cover(from_offsets(i.offsets)) >= TRACE_COVER]
+    print(f"Headline check: kept {len(keep)} of {len(items)} items.")
+    return keep
+
+
+def _kannada_stage(a):
+    """(items, checkpoint, start checkpoint) of a model K stage (Kannada spec 3): Chars74K aksharas from model H,
+    then traced scans and font words, then the owner's words. The self stage is not built yet."""
+    from hw.model.brush import items as npz_items
+    from hw.model.data import owner_items
+
+    def need(p: Path, hint: str) -> Path:
+        if not p.exists():
+            sys.exit(f"Error: {p.relative_to(ROOT)} is missing. {hint}")
+        return p
+    prep = "Run: uv run python -m hw model prep-kannada"
+    if a.stage == "pretrain":
+        items = npz_items(need(MODEL / "kannada-c74.npz", f"{prep} c74"))
+        init = need(a.init or MODEL / "devanagari.best.ckpt", "Model K starts from model H (owner, 2026-12-10).")
+        return items, MODEL / "kannada-c74.ckpt", init
+    if a.stage == "fonts":
+        items = npz_items(need(MODEL / "kannada-fonts.npz", f"{prep} fonts"))
+        items += npz_items(need(MODEL / "kannada-iiit.npz", f"{prep} iiit"))
+        init = a.init or need(MODEL / "kannada-c74.best.ckpt", "Run the kannada pretrain stage first.")
+        return items, MODEL / "kannada-fonts.ckpt", init
+    if a.stage == "self":
+        sys.exit("Error: the self stage is not built for Kannada yet (Kannada plan).")
+    items = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
+    if len(items) < MIN_HINDI:
+        sys.exit(f"Error: {len(items)} Kannada samples. Write more on the iPad first (hw serve --port 8002).")
+    init = a.init or next((p for p in (MODEL / "kannada-fonts.best.ckpt", MODEL / "kannada-c74.best.ckpt") if p.exists()),
+                          None) or need(MODEL / "kannada-c74.best.ckpt", "Run the kannada pretrain stage first.")
+    return items, MODEL / "kannada.ckpt", init
+
+
+def cmd_model_prep_kannada(a):
+    from hw.model import kprep
+    from hw.model.cpar import owner_scale
+    from hw.model.data import owner_items
+    items = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
+    if len(items) < MIN_HINDI:
+        sys.exit(f"Error: {len(items)} Kannada samples. The data takes its size from yours: write more first.")
+    h, step = owner_scale(items)
+    if a.what == "c74":
+        r = kprep.prep_chars74k(a.chars74k / "Kannada/Hnd/Trj", a.chars74k / "labels.json", MODEL / "kannada-c74.npz", h, step)
+    elif a.what == "iiit":
+        r = kprep.prep_iiit(a.iiit, MODEL / "kannada-iiit.npz", h, step, a.workers)
+    else:
+        text = (a.corpus / "kannada.txt").read_text(encoding="utf-8")
+        r = kprep.prep_fonts(text, sorted(a.fonts.glob("*.ttf")), MODEL / "kannada-fonts.npz", h, step, workers=a.workers)
+    print(r)
 
 
 def cmd_model_train(a):
@@ -367,9 +496,15 @@ def cmd_model_train(a):
         cfg = train.FONTS
     if a.stage == "self":
         cfg = train.SELF
+    if a.script == "kannada" and a.stage == "pretrain":
+        cfg = train.CPAR
+    if a.script in ("devanagari", "kannada") and a.stage == "finetune":
+        cfg = replace(cfg, steps=HINDI_FINETUNE_STEPS)
     if a.steps:
         cfg = replace(cfg, steps=a.steps)
-    if a.script == "devanagari":
+    if a.script == "kannada":
+        items, ckpt, init = _kannada_stage(a)
+    elif a.script == "devanagari":
         if a.stage == "pretrain":  # model A, then traced CPAR-2012 letters (CC BY 4.0), then the owner's samples
             from hw.model.brush import items as npz_items
             if not (MODEL / "cpar.npz").exists():
@@ -393,6 +528,13 @@ def cmd_model_train(a):
             if len(items) < MIN_HINDI:
                 sys.exit(f"Error: {len(items)} Hindi samples. Write more on the iPad first (hw serve).")
             ckpt = MODEL / "devanagari.ckpt"
+        if a.stage in ("fonts", "self"):  # not the owner's words: the owner cuts the headline on purpose
+            items = _covered(items)
+        if a.stage == "self":  # the owner's words too, so the long stage learns their letter shapes (2026-12-10)
+            from hw.model.data import owner_items
+            own = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
+            if own:
+                items += own * max(1, round(OWNER_SHARE * len(items) / len(own)))
         init = MODEL / "finetune.best.ckpt"
         if not init.exists():
             sys.exit("Error: data/model/finetune.best.ckpt is missing. Model H starts from model A: train it first.")
@@ -402,6 +544,8 @@ def cmd_model_train(a):
             init = MODEL / "devanagari-fonts.best.ckpt"
         if a.stage == "finetune" and (MODEL / "devanagari-self.best.ckpt").exists():
             init = MODEL / "devanagari-self.best.ckpt"
+        if a.init:
+            init = a.init
         if a.stage == "self":
             init = MODEL / "devanagari-fonts.best.ckpt"
             if not init.exists():
@@ -420,7 +564,7 @@ def cmd_model_train(a):
             if not init.exists():
                 sys.exit("Error: data/model/pretrain.best.ckpt is missing. Run the pretrain stage first.")
     device = train.pick_device(items, cfg.sizes, script=a.script) if a.device == "auto" else a.device
-    if a.script == "devanagari" and device == "cpu":
+    if a.script in ("devanagari", "kannada") and device == "cpu":
         import torch
         torch.set_num_threads(2)  # 0.43 s per step against 0.54 s with 8 threads, which wait at barriers (2026-12-05)
     print(f"{a.stage}: {len(items)} items on {device}. Press Ctrl+C to stop; run again to continue.")
@@ -435,13 +579,17 @@ def cmd_model_speed(a):
     print(f"Faster device: {pick_device(owner_items(a.sessions), {})}")
 
 
-CKPT = {"roman": MODEL / "finetune.best.ckpt", "devanagari": MODEL / "devanagari.best.ckpt"}
+CKPT = {"roman": MODEL / "finetune.best.ckpt", "devanagari": MODEL / "devanagari.best.ckpt",
+        "kannada": MODEL / "kannada.best.ckpt"}
 TRAIN_HINT = {"roman": "Train model A first (uv run python -m hw model train).",
-              "devanagari": "Train model H first (uv run python -m hw model train --stage finetune --script devanagari)."}
+              "devanagari": "Train model H first (uv run python -m hw model train --stage finetune --script devanagari).",
+              "kannada": "Train model K first (uv run python -m hw model train --stage finetune --script kannada)."}
 
 
 def _writer(a, script: str = "roman"):
     from hw.model.train import load_model
+    if getattr(a, "bias", 0) is None:  # Hindi 1.5: OCR reads 84 of 100 words against 76 at 1.0 (2026-12-08)
+        a.bias = 1.5 if script == "devanagari" else 1.0
     ckpt = a.ckpt or CKPT[script]
     if not ckpt.exists():
         sys.exit(f"Error: {ckpt.relative_to(ROOT) if ckpt.is_relative_to(ROOT) else ckpt} is missing. {TRAIN_HINT[script]}")
@@ -459,7 +607,8 @@ def _script(text: str) -> str:
 MAX_WORDS = 30
 
 
-CALIBRATION = {"roman": MODEL / "calibration.json", "devanagari": MODEL / "calibration-devanagari.json"}
+CALIBRATION = {"roman": MODEL / "calibration.json", "devanagari": MODEL / "calibration-devanagari.json",
+               "kannada": MODEL / "calibration-kannada.json"}
 
 
 def _style(script: str = "roman"):
@@ -569,6 +718,21 @@ def cmd_page(a):
         print(f"{flawed} words stopped at the step limit or failed the spelling check")
 
 
+def cmd_model_notes(a):
+    from hw.model.notes import archive_fixed
+    path = MODEL / f"weak-{a.script}.json"
+    if not path.exists():
+        sys.exit(f"Error: {path.relative_to(ROOT)} is missing: there are no notes.")
+    done = archive_fixed(path, set(a.words).__contains__)
+    print(f"Archived {len(done)} notes: {' '.join(done) or '-'}.")
+
+
+def noted_words(script: str) -> list[str]:
+    """The words of the owner's open notes: each new sheet shows them again for the owner to judge."""
+    path = MODEL / f"weak-{script}.json"
+    return [n["word"] for n in json.loads(path.read_text(encoding="utf-8")).get("feedback", [])] if path.exists() else []
+
+
 def cmd_model_probe(a):
     from hw.model.probe import probe, probe_words, weak_units
     from hw.model.write import MAX_POINTS_PER_CHAR, generate, spelled_ok
@@ -584,13 +748,39 @@ def cmd_model_probe(a):
     def spelled(w: str) -> bool:
         trace: list[int] = []
         off = generate(net, meta["norm"], w + " ", a.bias, a.seed, trace=trace)
-        return spelled_ok(trace, len(w)) and len(off) < MAX_POINTS_PER_CHAR * (len(w) + 1)
+        return spelled_ok(trace, len(w), w) and len(off) < MAX_POINTS_PER_CHAR * (len(w) + 1)
     weak = weak_units(probe(words, spelled))
     out = MODEL / f"weak-{a.script}.json"
-    out.write_text(json.dumps({"units": [u[0] for u in weak]}, ensure_ascii=False), encoding="utf-8")
+    notes = json.loads(out.read_text(encoding="utf-8")).get("feedback", []) if out.exists() else []  # the owner's notes stay
+    out.write_text(json.dumps({"units": [u[0] for u in weak], "feedback": notes}, ensure_ascii=False, indent=1), encoding="utf-8")
     k = rebuild_prompts(a.corpus, a.sessions, a.prompts, [a.script])
     print(f"{len(weak)} of {len(targets)} aksharas are weak: {' '.join(u[0] for u in weak[:30])}")
     print(f"Saved {out.relative_to(ROOT)}. {k} prompts now ask only for the weak aksharas.")
+
+
+def _best_tries(word, imgs):
+    """imgs sorted best first: the tries OCR (hi-IN) reads exactly, then by how close the reading is."""
+    import difflib, tempfile, unicodedata
+    import cv2
+    from hw.model.selfwords import ocr_many
+    want = unicodedata.normalize("NFD", word)
+    with tempfile.TemporaryDirectory() as d:
+        pngs = [f"{d}/{i}.png" for i in range(len(imgs))]
+        for png, img in zip(pngs, imgs):
+            cv2.imwrite(png, cv2.copyMakeBorder(img, 12, 12, 12, 12, cv2.BORDER_CONSTANT, value=(255, 255, 255)))
+        got = ocr_many(pngs)
+    score = [difflib.SequenceMatcher(None, got[p], want).ratio() for p in pngs]
+    return [imgs[i] for i in sorted(range(len(imgs)), key=lambda i: -score[i])]
+
+
+def _label(word: str):
+    """Gray image of the word in a print font: cv2.putText has no Devanagari, so hb-view shapes it."""
+    import subprocess
+    import cv2
+    import numpy as np
+    png = subprocess.run(["hb-view", "--font-size=18", "--margin=2", "--foreground=5A5A5A", "--output-format=png",
+                          "-o", "/dev/stdout", "/System/Library/Fonts/Kohinoor.ttc", word], capture_output=True, check=True).stdout
+    return cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_GRAYSCALE)
 
 
 def cmd_model_sheet(a):
@@ -601,15 +791,20 @@ def cmd_model_sheet(a):
     style = _style(a.script)
     net, meta = _writer(a, a.script)
     imgs, limit = [], 0
-    for word in sheet_words(a.sessions, a.script):
-        for seed in range(3):
+    noted = noted_words(a.script)
+    for word in (noted + [w for w in sheet_words(a.sessions, a.script) if w not in noted])[:max(20, len(noted))]:
+        tries = []
+        for seed in range(max(3, a.best)):
             words = write_line(net, meta["norm"], word, a.bias, seed, style)
             limit += words[0].hit_limit
             img = render(words, style, seed)
             ys, xs = np.nonzero(img.min(2) < 200)  # crop to the ink, so the word fills the tile
             if len(ys):
                 img = img[max(ys.min() - 8, 0):ys.max() + 8, max(xs.min() - 8, 0):xs.max() + 8]
-            imgs.append((word, img))
+            tries.append(img)
+        if a.best:
+            tries = _best_tries(word, tries)[:3]
+        imgs += [(word, img) for img in tries]
     # One scale for every tile (0.7: a 156 px line gap becomes 110 px): a zoom per tile made short
     # words look written with a thick pen. Only a word too big for the tile is made smaller.
     fit = [min(340 / img.shape[1], 110 / img.shape[0]) for _, img in imgs]
@@ -622,11 +817,12 @@ def cmd_model_sheet(a):
             k = min(common, f)
             small = cv2.resize(img, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
             tile[5:5 + small.shape[0], 10:10 + small.shape[1]] = small
-            cv2.putText(tile, word, (10, 135), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (90, 90, 90), 1, cv2.LINE_AA)
+            label = _label(word)[:22, :340]
+            tile[118:118 + label.shape[0], 10:10 + label.shape[1]] = np.minimum(tile[118:118 + label.shape[0], 10:10 + label.shape[1]], label[..., None])
             row.append(tile)
         tiles.append(np.hstack(row))
     cv2.imwrite(str(a.out), np.vstack(tiles))
-    print(f"Saved {a.out}. {limit} of {3 * len(tiles)} tries stopped at the step limit (0 is correct).")
+    print(f"Saved {a.out}. {limit} of {len(tiles) * max(3, a.best)} tries stopped at the step limit (0 is correct).")
 
 
 def cmd_model_calibrate(a):
@@ -667,10 +863,13 @@ def main():
     c = sub.add_parser("corpus-stories", help="everyday Hindi from Premchand on Wikisource")
     c.set_defaults(f=cmd_corpus_stories)
     c = sub.add_parser("prompts"); c.add_argument("--out", type=Path, default=ROOT / "collector/prompts.json"); c.set_defaults(f=cmd_prompts)
+    c.add_argument("--max-words", type=int, help="a fixed batch of this many words; words sent since it began count")
     c.add_argument("--scripts", nargs="+", choices=SCRIPTS, default=list(SCRIPTS), help="for example: --scripts roman")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c = sub.add_parser("coverage"); c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions"); c.set_defaults(f=cmd_coverage)
     c = sub.add_parser("serve"); c.add_argument("--port", type=int, default=8000); c.set_defaults(f=cmd_serve)
+    c.add_argument("--prompts", type=Path, default=ROOT / "collector/prompts.json",
+                   help="the prompt list to serve, for example: collector/prompts-kannada.json")
     for name in ("prompts", "serve"):
         sub.choices[name].add_argument("--need", type=int, default=3, help="samples wanted per letter, pair and triplet")
         sub.choices[name].add_argument("--capitals", default="", help="Roman capitals to ask for, for example: --capitals T")
@@ -691,13 +890,22 @@ def main():
     c = md.add_parser("train", help="train model A; run the same command again to continue after a stop")
     c.add_argument("--stage", choices=["pretrain", "fonts", "self", "finetune"], required=True)
     c.add_argument("--steps", type=int, help="stop at this step (default: the stage's value)")
+    c.add_argument("--init", type=Path, help="Hindi finetune: start from this checkpoint (default: self, then fonts, then cpar)")
     c.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="cpu",
                    help="cpu: the Apple GPU (mps) runs out of memory on an 8 GB Mac")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
-    c.add_argument("--script", choices=["roman", "devanagari"], default="roman",
+    c.add_argument("--script", choices=["roman", "devanagari", "kannada"], default="roman",
                    help="devanagari: pretrain = model A on traced CPAR letters, fonts = then on traced font words, "
-                        "finetune = on your samples")
+                        "finetune = on your samples. kannada: pretrain = model H on Chars74K aksharas")
     c.set_defaults(f=cmd_model_train)
+    c = md.add_parser("prep-kannada", help="model K data: Chars74K aksharas, traced IIIT scans, or traced font words")
+    c.add_argument("what", choices=["c74", "iiit", "fonts"])
+    c.add_argument("--chars74k", type=Path, default=ROOT / "data/chars74k")
+    c.add_argument("--iiit", type=Path, default=ROOT / "data/iiit-kannada/kannada")
+    c.add_argument("--fonts", type=Path, default=ROOT / "data/fonts/kannada")
+    c.add_argument("--workers", type=int, help="processes (default: all cores; heavy, so not during another run)")
+    c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.set_defaults(f=cmd_model_prep_kannada)
     c = md.add_parser("prep-cpar", help="trace the CPAR-2012 Devanagari scans into pretraining items for model H")
     c.add_argument("--src", type=Path, default=ROOT / "data/cpar/test/Character_test")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
@@ -716,6 +924,7 @@ def main():
     c.add_argument("--workers", type=int, default=1, help="1 is fastest here: parallel workers each ran 3 to 6 times slower (2026-12-06)")
     c.add_argument("--pass", dest="pass_", type=int, default=1, help="2 and later: the same words again with new seeds")
     c.add_argument("--hours", type=float, default=0, help="stop starting new shards after this many hours (0: no limit)")
+    c.add_argument("--ckpt", type=Path, help="model that writes the words (default: the main Hindi model)")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_prep_self)
     c = md.add_parser("prep-iiit", help="trace the IIIT Hindi handwriting word scans for model H's fonts stage")
@@ -736,10 +945,15 @@ def main():
     c.add_argument("--corpus", type=Path, default=ROOT / "data/corpus")
     c.add_argument("--seed", type=int, default=0)
     c.set_defaults(f=cmd_model_probe)
+    c = md.add_parser("notes", help="archive the owner's notes on these words: only after the owner says they are fixed")
+    c.add_argument("words", nargs="+")
+    c.add_argument("--script", choices=["devanagari"], default="devanagari")
+    c.set_defaults(f=cmd_model_notes)
     c = md.add_parser("sheet", help="write 20 new words 3 times each, for a check by eye")
-    c.add_argument("--script", choices=["roman", "devanagari"], default="roman")
+    c.add_argument("--script", choices=["roman", "devanagari", "kannada"], default="roman")
     c.add_argument("--out", type=Path, default=MODEL / "sheet.png")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
+    c.add_argument("--best", type=int, default=0, help="write N tries per word and show the 3 that OCR reads best (Hindi only)")
     c.set_defaults(f=cmd_model_sheet)
     c = md.add_parser("calibrate", help="match the model's letter size and slant to the notebook")
     c.add_argument("--script", choices=["roman", "devanagari"], default="roman")
@@ -755,7 +969,7 @@ def main():
     c.add_argument("--seed", type=int); c.add_argument("--neat", action="store_true", help="even gaps, bigger letters, no strike-outs")
     c.add_argument("--no-strikes", action="store_true", help="write no strike-outs"); c.set_defaults(f=cmd_page)
     for c in (md.choices["probe"], md.choices["sheet"], md.choices["calibrate"], sub.choices["write"], sub.choices["page"]):
-        c.add_argument("--bias", type=float, default=1.0, help="higher is neater and less varied")
+        c.add_argument("--bias", type=float, help="higher is neater and less varied (default: 1.0 English, 1.5 Hindi)")
         c.add_argument("--ckpt", type=Path, default=None, help="default: model A or model H, from the script")
     c = sub.add_parser("label", help="correct word boxes and tag strike-outs in a browser")
     c.add_argument("--port", type=int, default=8001); c.set_defaults(f=cmd_label)

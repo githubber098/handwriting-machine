@@ -3,13 +3,14 @@
 The drawing is plain: one blue thickness and no notebook adaptation. Plan 4 adds that (spec 6.2-6.3).
 """
 import unicodedata
+from itertools import groupby
 from pathlib import Path
 
 import cv2
 import numpy as np
 import torch
 
-from hw.model.data import encode
+from hw.model.data import encode, spans
 from hw.model.render import Style, Word
 from hw.sessions import load_sessions
 
@@ -24,6 +25,8 @@ TRAIL = {"i": 2, "j": 1, "-": 1, ".": 1, ",": 1, "'": 1, '"': 2, ":": 2, ";": 2,
 DOTS = {"i": 1, "j": 1, ".": 1, ",": 1, ";": 1, ":": 2, "!": 1, "?": 1, "'": 1, '"': 2, "%": 2}
 DOTS_DEVA = {"ं": 1, "ँ": 1, "़": 1, "ः": 2, ".": 1, ",": 1, "?": 1, "!": 1, ":": 2}
 TRAIL_DEVA = {"ः": 2, ".": 1, ",": 1, "!": 2, "-": 1}
+DOTS_KAN = {"ಂ": 1, "ಃ": 2, ".": 1, ",": 1, "?": 1, "!": 1, ":": 2}
+TRAIL_KAN = {"ಃ": 2, ".": 1, ",": 1, "!": 2, "-": 1}
 HEAD_FLAT = 0.35  # a headline piece is at most this high for its width
 HEAD_MIN = 0.1  # pitch units: a headline piece is at least this wide (letters are about 0.25 high)
 HEAD_OVER = 0.05  # pitch units: a headline may stick out this far past the letters
@@ -39,6 +42,10 @@ SHEET_WORDS_DEVA = ("समय", "काम", "बहुत", "कुछ", "ल�
                     "शब्द", "साल", "व्यक्ति", "सभी", "शहर", "तरह", "कारण", "प्रसिद्ध", "महिला", "नदी", "विकास",
                     "दौरान", "विशेष", "सेवा", "स्थान", "संगीत", "सामाजिक", "अनुसार", "लोगों", "कार्य", "प्राचीन",
                     "आगे", "इसलिए", "फिर", "उपलब्ध", "आधुनिक")
+# Everyday Kannada check words (2 to 4 aksharas, with ottu, arkavattu and vowel signs), from the common corpus words.
+SHEET_WORDS_KAN = ("ಮನೆ", "ನೀರು", "ಹಣ್ಣು", "ಬೆಟ್ಟ", "ಅಕ್ಕ", "ಮಕ್ಕಳು", "ಸಮಯ", "ಕೆಲಸ", "ಹಳ್ಳಿ", "ಪುಸ್ತಕ", "ಶಾಲೆ",
+                   "ಊರು", "ದೊಡ್ಡ", "ಚಿಕ್ಕ", "ಕನ್ನಡ", "ಧರ್ಮ", "ಸೂರ್ಯ", "ಕಾರ್ಯ", "ಹೊಸ", "ಬೇಗ", "ಗಿಡ", "ನದಿ", "ರಾಜ್ಯ",
+                   "ಸ್ನೇಹ", "ಹಬ್ಬ", "ಬಣ್ಣ", "ಊಟ", "ಹಾಡು", "ಕಥೆ", "ಮೊದಲು", "ಹೆಸರು", "ಬೆಳಕು", "ವಿದ್ಯೆ", "ಪ್ರೀತಿ")
 INK = (140, 60, 30)  # BGR blue ballpoint, as in the notebook tests
 LINE = (200, 200, 200)
 # Common words for the check sheet. sheet_words() takes the first 20 that are in no owner prompt.
@@ -57,7 +64,8 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
     Generation stops when the attention window passes the last character, or at the step limit.
     trace gets the character the attention is on at each step (the spelling check uses it).
     """
-    ids = torch.from_numpy(encode(text, getattr(net, "script", "roman")))[None]  # a bad character stops here, before any work
+    script, joined = getattr(net, "script", "roman"), getattr(net, "joined", True)
+    ids = torch.from_numpy(encode(text, script, joined))[None]  # a bad character stops here, before any work
     device = next(net.parameters()).device
     ids = ids.to(device)
     g = torch.Generator().manual_seed(seed) if seed is not None else None
@@ -80,6 +88,12 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
             trace.append(int(phi[:-1].argmax()))
         if phi[-1] > phi[:-1].max():
             break
+    if trace is not None and script != "kannada":  # token places to character places (model K keeps token places: its tokens are in drawing order): a joined letter's steps go over its characters in turn
+        sp, t = spans(text, script, joined), trace[:]
+        trace.clear()
+        for j, run in groupby(t):
+            r, (_, a, b) = len(list(run)), sp[min(j, len(sp) - 1)]
+            trace += [a + q * (b - a) // max(r, b - a) for q in range(max(r, b - a))]
     off = np.array(out_pts, np.float32)
     off[:, :2] = off[:, :2] * norm[2:] + norm[:2]
     off[-1, 2] = 1
@@ -93,7 +107,7 @@ def drop_stray_dots(strokes: list[np.ndarray], word: str, script: str = "roman")
     2. Marks right of the last letter: keep only as many as the word's final i and punctuation have.
     3. Marks left of the first letter: the same rule for the word's first characters.
     """
-    dots, trail = (DOTS_DEVA, TRAIL_DEVA) if script == "devanagari" else (DOTS, TRAIL)
+    dots, trail = {"devanagari": (DOTS_DEVA, TRAIL_DEVA), "kannada": (DOTS_KAN, TRAIL_KAN)}.get(script, (DOTS, TRAIL))
     left = sum(dots.get(c, 0) for c in word)
     out = []
     for s in strokes:
@@ -167,6 +181,35 @@ def fit_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
     return out
 
 
+def close_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
+    """Extend the headline in a straight line to the left and right edges of the letters.
+
+    Model H starts its headline after the first one or two letters, so the left part and the join with a ि hook
+    are missing; the owner's headline runs over the whole word (2026-12-10: 9 of 15 tries covered under 75%).
+    """
+    flat = [i for i, s in enumerate(strokes) if _flat(s)]
+    letters = [s for s in strokes if not _flat(s) and np.ptp(s, 0).max() >= MARK]  # a flat न is under MARK high
+    if not flat or not letters:
+        return strokes
+    x0, x1 = min(s[:, 0].min() for s in letters), max(s[:, 0].max() for s in letters)
+    out = list(strokes)
+    for side, x in ((0, x0), (1, x1)):
+        i = (min if side == 0 else max)(flat, key=lambda i: out[i][:, 0].min() if side == 0 else out[i][:, 0].max())
+        s = out[i]
+        k = int(np.argmin(s[:, 0])) if side == 0 else int(np.argmax(s[:, 0]))
+        if abs(s[k, 0] - x) <= HEAD_OVER:
+            continue
+        n = max(2, int(abs(s[k, 0] - x) / 0.01))
+        piece = np.stack([np.linspace(x, s[k, 0], n), np.full(n, s[k, 1])], 1).astype(s.dtype)
+        if k == 0:
+            out[i] = np.vstack([piece[:-1], s])
+        elif k == len(s) - 1:  # the pen goes on from the stroke's last point out to x
+            out[i] = np.vstack([s, piece[::-1][1:]])
+        else:  # the line ends inside the stroke (a hook back): the new part is its own stroke
+            out.append(piece)
+    return out
+
+
 def _flat(s: np.ndarray) -> bool:
     return np.ptp(s[:, 0]) >= HEAD_MIN and np.ptp(s[:, 1]) <= HEAD_FLAT * np.ptp(s[:, 0])
 
@@ -176,7 +219,7 @@ def headline_cover(strokes: list[np.ndarray]) -> float:
 
     The owner rejected 12 of 50 words that OCR read; 10 of them have a cover under 0.75 (2026-12-06).
     """
-    letters = [s for s in strokes if not _flat(s) and np.ptp(s[:, 1]) >= MARK]
+    letters = [s for s in strokes if not _flat(s) and np.ptp(s, 0).max() >= MARK]
     if not letters:
         return 1.0
     xs = np.linspace(min(s[:, 0].min() for s in letters), max(s[:, 0].max() for s in letters), 200)
@@ -218,8 +261,23 @@ def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
     return strokes
 
 
-def spelled_ok(trace: list[int], n: int) -> bool:
-    """True if the attention went over the n characters of the word in order: from 0, one at a time, to n - 1."""
+def spelled_ok(trace: list[int], n: int, word: str = "") -> bool:
+    """True if the attention went over the n characters of the word in order: from 0, one at a time, to n - 1.
+
+    The i-matra (ि) shares a place with the start of its akshara: a hand writes its stem before the letter, so the
+    attention goes from the letter to ि and back. The strict order rejected 13 of 40 such tries (2026-12-09).
+    """
+    if "ि" in word:
+        from hw.units import units
+        if not set(range(len(word))) <= set(trace):  # the ि must still get its turn: a missing ि is a known fault
+            return False
+        slot = []
+        for u in units(word):
+            start = len(set(slot))
+            for c in u:
+                slot.append(start if c == "ि" else len(set(slot)))
+        m = len(set(slot))
+        trace, n = [slot[c] if c < len(word) else m + c - len(word) for c in trace], m
     seen = [c for i, c in enumerate(trace) if i == 0 or c != trace[i - 1]]
     return bool(seen) and seen[0] == 0 and all(b == a + 1 for a, b in zip(seen, seen[1:])) and seen[-1] >= n - 1
 
@@ -240,16 +298,25 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
     if script == "roman":
         off = generate(net, norm, word + " ", bias, seed)
         return drop_stray_dots(drop_next_word(from_offsets(off)), word), len(off) >= limit
+    if script == "kannada":  # no headline, and no OCR: Apple Vision has no Kannada (Kannada spec 5)
+        from hw.model.data import spans
+        for k in range(SPELL_TRIES):
+            trace = []
+            off = generate(net, norm, word + " ", bias, seed if k == 0 or seed is None else seed * 1000 + k, trace=trace)
+            ok = spelled_ok(trace, len(spans(word, script))) and len(off) < limit
+            if ok:
+                break
+        return drop_stray_dots(drop_next_word(from_offsets(off)), word, script), not ok
     best = None
     for t in range(OCR_TRIES):
         for k in range(SPELL_TRIES):
             trace: list[int] = []
             s = seed if (t, k) == (0, 0) or seed is None else seed * 1000 + t * 10 + k
             off = generate(net, norm, word + " ", bias, s, trace=trace)
-            ok = spelled_ok(trace, len(word)) and len(off) < limit
+            ok = spelled_ok(trace, len(word), word) and len(off) < limit
             if ok:
                 break
-        strokes = drop_stray_dots(fit_headline(drop_next_word(from_offsets(off))), word, script)  # then marks left of it go
+        strokes = close_headline(drop_stray_dots(fit_headline(drop_next_word(from_offsets(off))), word, script))  # then marks left of it go
         if OCR_TRIES == 1:
             return strokes, not ok
         got = ocr_text(view(strokes) if view else draw(strokes, pitch_px=80))
@@ -357,7 +424,7 @@ def draw(strokes: list[np.ndarray], pitch_px: int = 156, thick_px: int | None = 
 
 def sheet_words(sessions: Path, script: str = "roman") -> list[str]:
     """20 check words that the owner never wrote, so the sheet shows new words."""
-    pool = SHEET_WORDS_DEVA if script == "devanagari" else SHEET_WORDS
+    pool = {"devanagari": SHEET_WORDS_DEVA, "kannada": SHEET_WORDS_KAN}.get(script, SHEET_WORDS)
     seen = set()
     if Path(sessions).exists():
         seen = {w.lower() for s in load_sessions(sessions) for w in s.text.split()}

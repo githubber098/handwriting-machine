@@ -13,7 +13,22 @@ VOCAB = " !\"#$%&'()*+,-./0123456789:;<=>?ABCDEFGHIJKLMNOPQRSTUVWXYZ[]abcdefghij
 # Model H (Hindi spec 4). Do not change the order after a model is trained on it: the ids come from it.
 DEVA_VOCAB = " !\"'(),-./0123456789:;?" + "".join(
     chr(c) for c in range(0x0900, 0x0971) if unicodedata.name(chr(c), "")) + "\u200c\u200d"
-VOCABS = {"roman": VOCAB, "devanagari": DEVA_VOCAB}
+# One id for each joined letter: as क + ् + ष, model H drew 2 points for ष against 14 in भाषा (2026-12-09).
+# New ids go at the end, so a model from before keeps its ids (load_model reads its vocab size).
+JOINED = {"क्ष": "\ue000", "ज्ञ": "\ue001", "त्र": "\ue002", "श्र": "\ue003"}
+OLD_DEVA_VOCAB = DEVA_VOCAB
+DEVA_VOCAB += "".join(JOINED.values())
+# Model K (Kannada spec 2). The owner draws an akshara as: base letter, vowel sign, ottu, arkavattu (2026-12-10:
+# ಮತ್ತು is ತ, ು, then the ottu; ಪೂರ್ವ is ವ, then the arkavattu). Unicode stores the ottu and ರ್ first, so model K
+# reads each akshara in drawing order, with one token per ottu (an ottu is a shape of its own) and one for the arkavattu.
+KAN_CONSONANTS = "".join(chr(c) for c in range(0x0C95, 0x0CBA) if unicodedata.name(chr(c), "")) + "ೞ"
+KAN_CHARS = " !\"'(),-./0123456789:;?" + "".join(
+    chr(c) for c in range(0x0C80, 0x0CF4) if unicodedata.name(chr(c), "")) + "\u200c\u200d"
+OTTU = {c: chr(0xE100 + i) for i, c in enumerate(KAN_CONSONANTS)}
+ARKA = "\ue180"
+KAN_VOCAB = KAN_CHARS + "".join(OTTU.values()) + ARKA
+KAN_SIGNS = {c for c in KAN_CHARS if unicodedata.category(c) in ("Mn", "Mc") and c not in "ಂಃ್"}
+VOCABS = {"roman": VOCAB, "devanagari": DEVA_VOCAB, "kannada": KAN_VOCAB}
 TWO_LINES = 1.6  # a sample taller than this (in pitch) covers 2 lines, and its line split is not known
 
 
@@ -21,14 +36,57 @@ class VocabError(ValueError):
     pass
 
 
-def encode(text: str, script: str = "roman") -> np.ndarray:
-    """Character ids from 1; 0 is padding."""
+def kannada_spans(text: str) -> list[tuple[str, int, int]]:
+    """(token, start, end) in drawing order: per akshara the base letter, vowel signs, ottus, arkavattu, then ಂ ಃ.
+
+    The ends are places in text, so they do not always grow: ಮತ್ತು gives ಮ, ತ, ು, ottu-ತ."""
+    out, i, n = [], 0, len(text)
+
+    def ottu_at(k):
+        return text[k:k + 1] == "್" and text[k + 1:k + 2] in OTTU
+    while i < n:
+        arka = None
+        if text[i] == "ರ" and ottu_at(i + 1):  # ರ್ + consonant: the ರ is the arkavattu over the next letter
+            arka, i = (ARKA, i, i + 2), i + 2
+        if text[i] not in OTTU:  # not a consonant (after ರ್ there is always one)
+            out.append((text[i], i, i + 1))
+            i += 1
+            continue
+        base, i = (text[i], i, i + 1), i + 1
+        ottus, signs, marks = [], [], []
+        while ottu_at(i):
+            ottus.append((OTTU[text[i + 1]], i, i + 2))
+            i += 2
+        while i < n and (text[i] in KAN_SIGNS or text[i] == "್"):
+            signs.append((text[i], i, i + 1))
+            i += 1
+        while i < n and text[i] in "ಂಃ":
+            marks.append((text[i], i, i + 1))
+            i += 1
+        out += [base] + signs + ottus + ([arka] if arka else []) + marks
+    return out
+
+
+def spans(text: str, script: str = "roman", joined: bool = True) -> list[tuple[str, int, int]]:
+    """(token, start, end) in text: each joined letter (JOINED) is one token, every other character is one."""
+    if script == "kannada":
+        return kannada_spans(text)
+    out, i = [], 0
+    while i < len(text):
+        k = next((k for k in JOINED if text.startswith(k, i)), None) if script == "devanagari" and joined else None
+        out.append((JOINED[k], i, i + len(k)) if k else (text[i], i, i + 1))
+        i = out[-1][2]
+    return out
+
+
+def encode(text: str, script: str = "roman", joined: bool = True) -> np.ndarray:
+    """Token ids from 1; 0 is padding. joined=False: the ids of a model H from before JOINED."""
     vocab = VOCABS[script]
     bad = sorted({c for c in text if c not in vocab})
     if bad:
-        model = "model A" if script == "roman" else "model H"
+        model = {"roman": "model A", "devanagari": "model H"}.get(script, "model K")
         raise VocabError(f"{model} cannot write these characters: {' '.join(bad)}")
-    return np.array([vocab.index(c) + 1 for c in text], np.int64)
+    return np.array([vocab.index(t) + 1 for t, _, _ in spans(text, script, joined)], np.int64)
 
 
 @dataclass

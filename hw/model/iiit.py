@@ -4,6 +4,7 @@ The set has 70,000 scans of Hindi words by many writers (Hugging Face c3rl/IIIT-
 use only, so it stays in data/). Scans have no pen order: the CPAR tracer guesses it, as for the font words.
 2026-12-06: OCR reads 31 of 60 scans and 29 of their traced paths, so the tracer keeps the words readable.
 """
+import signal
 from functools import partial
 from multiprocessing import Pool
 from pathlib import Path
@@ -18,6 +19,7 @@ from hw.model.fontwords import save
 from hw.model.strokes import simplify, to_offsets
 
 MIN_INK = 15  # pixels: smaller specks are paper dirt
+SLOW = 20  # s: a scan that takes longer is skipped (some hung prep-iiit all night on 2026-12-09)
 
 
 def _page_edge(s, w: int, h: int) -> bool:
@@ -38,11 +40,23 @@ def ink_of(img: bytes) -> np.ndarray:
     return keep[ys.min():ys.max() + 1, xs.min():xs.max() + 1] if len(ys) else keep[:0, :0]
 
 
+def _slow(*_):
+    raise TimeoutError
+
+
 def word_item(job: tuple, height: float, step: float):
     """(text, offsets, key) for one (text, scan bytes, key), or None when nothing can be traced."""
     text, img, key = job
-    ink = ink_of(img)
-    strokes = glyph_strokes(ink, height, step) if ink.size else []
+    signal.signal(signal.SIGALRM, _slow)
+    signal.alarm(SLOW)
+    try:
+        ink = ink_of(img)
+        strokes = glyph_strokes(ink, height, step) if ink.size else []
+    except TimeoutError:
+        print("slow scan skipped:", key, flush=True)
+        return None
+    finally:
+        signal.alarm(0)
     if not strokes:
         return None
     off = to_offsets(simplify(strokes))

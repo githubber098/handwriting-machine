@@ -54,6 +54,24 @@ def test_serve_upload_saves_session(tmp_path, monkeypatch):
         srv.shutdown()
 
 
+def test_serve_sends_the_chosen_prompt_list(tmp_path, monkeypatch):
+    import functools
+    import http.server
+    import threading
+    import urllib.request
+    from hw.__main__ import Handler
+    chosen = tmp_path / "prompts-kannada.json"
+    chosen.write_text('[{"id": "k"}]', encoding="utf-8")
+    monkeypatch.setattr(Handler, "prompts_out", chosen)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(tmp_path)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        r = urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/prompts.json")
+        assert r.read() == chosen.read_bytes() and r.headers["Cache-Control"] == "no-store"
+    finally:
+        srv.shutdown()
+
+
 def test_prompts_for_one_script_only(tmp_path):
     import json
     (tmp_path / "roman.txt").write_text("the cat sat on the mat. " * 20, encoding="utf-8")
@@ -64,21 +82,24 @@ def test_prompts_for_one_script_only(tmp_path):
     assert {p["script"] for p in json.loads(out.read_text(encoding="utf-8"))} == {"roman"}
 
 
-def test_prompts_leave_out_prompts_already_written(tmp_path):
+def test_prompts_leave_out_written_prompts_but_not_written_words(tmp_path):
     import json
     from hw.prompts import build_prompts
     corpus, sessions = tmp_path / "corpus", tmp_path / "sessions"
     corpus.mkdir(); sessions.mkdir()
     text = "the cat sat on the mat. " * 20
     (corpus / "roman.txt").write_text(text, encoding="utf-8")
-    done = next(p for p in build_prompts(text, "roman") if p.kind == "word")
-    sample = {"prompt_id": done.id, "text": done.text, "script": "roman", "kind": "word", "strokes": [[{"x": 0, "y": 0, "t": 0}]]}
-    (sessions / "hw-session-a.json").write_text(json.dumps({"version": 1, "session_id": "a", "samples": [sample]}), encoding="utf-8")
+    done = next(p for p in build_prompts(text, "roman") if p.kind == "number")
+    word = next(p for p in build_prompts(text, "roman") if p.kind == "word")
+    samples = [{"prompt_id": x.id, "text": x.text, "script": "roman", "kind": x.kind, "strokes": [[{"x": 0, "y": 0, "t": 0}]]}
+               for x in (done, word)]
+    (sessions / "hw-session-a.json").write_text(json.dumps({"version": 1, "session_id": "a", "samples": samples}), encoding="utf-8")
     out = tmp_path / "prompts.json"
     r = subprocess.run([sys.executable, "-m", "hw", "prompts", "--scripts", "roman", "--out", str(out),
                         "--corpus", str(corpus), "--sessions", str(sessions)], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
-    assert done.id not in {p["id"] for p in json.loads(out.read_text(encoding="utf-8"))}
+    ids = {p["id"] for p in json.loads(out.read_text(encoding="utf-8"))}
+    assert done.id not in ids and word.id in ids  # a written word may come again (owner, 2026-12-10)
 
 
 def test_label_server_saves_and_rejects(tmp_path, monkeypatch):
@@ -269,7 +290,7 @@ def test_rebuild_reads_the_stories_file(tmp_path):
     (tmp_path / "devanagari.txt").write_text("राम घर गया। " * 5, encoding="utf-8")
     (tmp_path / "devanagari-stories.txt").write_text("सीता किताब पढ़ती। " * 5, encoding="utf-8")
     out = tmp_path / "p.json"
-    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"])
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"], weak_dir=tmp_path)
     assert any("किताब" in p["text"] for p in json.loads(out.read_text(encoding="utf-8")))
 
 
@@ -288,7 +309,7 @@ def test_rebuild_asks_for_the_danda(tmp_path):
     import json
     (tmp_path / "devanagari.txt").write_text("राम घर गया। " * 5, encoding="utf-8")
     out = tmp_path / "p.json"
-    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"])
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"], weak_dir=tmp_path)
     assert json.loads(out.read_text(encoding="utf-8"))[0]["text"] == "। । ।"
 
 
@@ -297,7 +318,7 @@ def test_rebuild_gives_hindi_words_not_pairs(tmp_path):
     import json
     (tmp_path / "devanagari.txt").write_text("राम घर गया और सीता किताब पढ़ती रही। " * 5, encoding="utf-8")
     out = tmp_path / "p.json"
-    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"])
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"], weak_dir=tmp_path)
     kinds = {p["kind"] for p in json.loads(out.read_text(encoding="utf-8"))[1:]}
     assert "word" in kinds and not kinds & {"unit", "pair"}
 
@@ -319,3 +340,45 @@ def test_probe_without_model_h_says_train_first(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "argv", ["hw", "model", "probe", "--ckpt", str(tmp_path / "none.ckpt")])
     with pytest.raises(SystemExit, match="Train model H first"):
         m.main()
+
+
+def test_rebuild_stops_at_the_word_cap(tmp_path):
+    from hw.__main__ import rebuild_prompts
+    import json
+    (tmp_path / "devanagari.txt").write_text("राम घर गया। सीता किताब पढ़ती। " * 20, encoding="utf-8")
+    out = tmp_path / "p.json"
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"], weak_dir=tmp_path, max_words=5)
+    assert 0 < sum(len(p["text"].split()) for p in json.loads(out.read_text(encoding="utf-8"))) <= 5
+
+
+def test_rare_weak_letters_and_owner_notes_become_targets(tmp_path):
+    from hw.__main__ import rebuild_prompts
+    import json
+    common = "राम घर गया। " * 50
+    (tmp_path / "devanagari.txt").write_text(common + "साधु भक्ति करता। " * 3, encoding="utf-8")
+    (tmp_path / "weak-devanagari.json").write_text(json.dumps(
+        {"units": ["धु"], "feedback": [{"word": "भक्ति", "letters": ["क्ति"], "note": "wrong"}]}, ensure_ascii=False), encoding="utf-8")
+    out = tmp_path / "p.json"
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["devanagari"], weak_dir=tmp_path)
+    texts = [p["text"] for p in json.loads(out.read_text(encoding="utf-8"))]
+    assert any("धु" in t for t in texts) and any("क्ति" in t for t in texts)
+
+
+def test_a_batch_counts_the_words_sent_since_it_began(tmp_path):
+    import json
+    import os
+    corpus, sessions = tmp_path / "corpus", tmp_path / "sessions"
+    corpus.mkdir(); sessions.mkdir()
+    (corpus / "devanagari.txt").write_text("राम घर गया। सीता किताब पढ़ती। मोहन जल्दी आया। " * 20, encoding="utf-8")
+    out = tmp_path / "p.json"
+    out.with_suffix(".fixed").write_text("batch", encoding="utf-8")
+    os.utime(out.with_suffix(".fixed"), (1, 1))  # the batch began long ago
+    sample = {"prompt_id": "devanagari-word-x", "text": "राम घर", "script": "devanagari", "kind": "word",
+              "strokes": [[{"x": 0, "y": 0, "t": 0}]]}
+    (sessions / "hw-session-a.json").write_text(json.dumps({"version": 1, "session_id": "a", "samples": [sample]}),
+                                               encoding="utf-8")
+    r = subprocess.run([sys.executable, "-m", "hw", "prompts", "--scripts", "devanagari", "--out", str(out), "--corpus",
+                        str(corpus), "--sessions", str(sessions), "--max-words", "4"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert "2 words left" in r.stdout
+    assert sum(len(p["text"].split()) for p in json.loads(out.read_text(encoding="utf-8"))) <= 2

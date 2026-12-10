@@ -15,6 +15,8 @@ const store = {
 let prompts = [];
 let index = Number(store.get("hw-index") || 0);
 let pitch = Number(store.get("hw-pitch") || 80);
+// Pen width only changes how the ink looks on screen; samples store points, not widths. The owner chose 1.75 (2026-12-10).
+const PEN = 1.75;
 let session = fromStorage(store.get("hw-session")) || newSession(new Date(), Math.random);
 let strokes = [], current = null, t0 = null, activeId = null;
 
@@ -38,7 +40,7 @@ function draw() {
 }
 
 function segment(a, b) {
-  ctx.lineWidth = 1 + 2.5 * (b.p || 0.5);
+  ctx.lineWidth = PEN * (1 + 2.5 * (b.p || 0.5));
   ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
 }
 

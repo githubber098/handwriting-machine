@@ -122,3 +122,20 @@ def test_capital_letter_prompts_repeat_each_short_capital():
     again = capital_letter_prompts(Counter({"A": 15, "Q": 8}), need=15, done={q[0].id})
     assert [p.text for p in again if p.text[0] == "Q"] == ["Q Q Q Q Q", "Q Q"] and q[0].id not in {p.id for p in again}
 
+
+
+def test_split_sentences_gives_each_word_once_with_the_word_id():
+    from hw.prompts import Prompt, build_prompts, split_sentences
+    word = [p for p in build_prompts("घर घर घर घर घर घर घर घर घर घर", "devanagari") if p.kind == "word"][0]
+    out = split_sentences([word, Prompt("s1", "राम का घर, राम का", "devanagari", "sentence")])
+    assert [p.text for p in out] == ["घर", "राम", "का"]
+    assert all(p.kind == "word" for p in out) and out[0].id == word.id
+
+
+def test_is_joined_finds_a_noun_and_its_postposition_only():
+    from collections import Counter
+    from hw.prompts import is_joined
+    c = Counter({"आदमी": 50, "आदमीसे": 3, "रह": 20, "रहने": 10, "रहना": 5, "उस": 90, "उससे": 40, "हुआ": 9, "हुआथा": 1,
+                 "जब": 30, "जबसे": 4, "सा": 9, "साथी": 3, "क्षेत्र": 50, "कर्मक्षेत्रमें": 1, "रहा": 40, "सिरहाने": 2, "उन्होंने": 30})
+    assert is_joined("आदमीसे", c) and is_joined("हुआथा", c) and is_joined("कर्मक्षेत्रमें", c)
+    assert not any(is_joined(w, c) for w in ("रहने", "उससे", "आदमी", "जबसे", "साथी", "सिरहाने", "उन्होंने"))

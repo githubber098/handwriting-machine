@@ -79,3 +79,25 @@ def test_corpus_letters_are_in_vocab():
         pytest.skip("no Hindi corpus on this machine")
     chars = [c for c in f.read_text(encoding="utf-8") if script_of(c) == "devanagari"]
     assert sum(c in DEVA_VOCAB for c in chars) / len(chars) > 0.999
+
+
+def test_joined_letters_are_one_token():
+    from hw.model.data import JOINED, OLD_DEVA_VOCAB, spans
+    assert len(encode("रक्षा", "devanagari")) == 3  # र, क्ष, ा
+    assert len(encode("रक्षा", "devanagari", joined=False)) == 5
+    assert encode("रक्षा", "devanagari", joined=False).max() <= len(OLD_DEVA_VOCAB)  # an old model's ids stay the same
+    assert [(a, b) for _, a, b in spans("पत्र ", "devanagari")] == [(0, 1), (1, 4), (4, 5)]
+    assert len(encode("abc")) == 3 and all(k in DEVA_VOCAB for k in JOINED.values())
+
+
+def test_kannada_tokens_follow_the_owners_drawing_order():
+    from hw.model.data import ARKA, KAN_VOCAB, OTTU, encode, spans
+    toks = lambda w: [t for t, _, _ in spans(w, "kannada")]
+    assert toks("ಮತ್ತು") == ["ಮ", "ತ", "ು", OTTU["ತ"]]  # the vowel sign before the ottu
+    assert toks("ಪೂರ್ವ") == ["ಪ", "ೂ", "ವ", ARKA]  # the arkavattu after its base
+    assert toks("ಕರ್ನಾಟಕ") == ["ಕ", "ನ", "ಾ", ARKA, "ಟ", "ಕ"]
+    assert toks("ಸ್ವಾತಂತ್ರ್ಯ") == ["ಸ", "ಾ", OTTU["ವ"], "ತ", "ಂ", "ತ", OTTU["ರ"], OTTU["ಯ"]]
+    assert toks("ಕ್") == ["ಕ", "್"]  # a final virama is a mark of its own
+    assert sorted(a for _, a, b in spans("ಸ್ವಾತಂತ್ರ್ಯ", "kannada") for a in range(a, b)) == list(range(11))
+    ids = encode("ಮತ್ತು", "kannada")
+    assert len(ids) == 4 and ids.max() <= len(KAN_VOCAB)

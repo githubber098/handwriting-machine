@@ -161,6 +161,9 @@ def test_spelled_ok():
     assert not spelled_ok([0, 2, 3, 4], 4)        # skipped 1
     assert not spelled_ok([0, 1, 2, 1, 2, 3], 4)  # went back: a repeat
     assert not spelled_ok([0, 1, 2], 4)           # stopped early
+    assert spelled_ok([0, 1, 0, 1, 2, 3, 4, 5], 5, "विकास")  # the ि stem first, then the letter
+    assert not spelled_ok([0, 2, 3, 4, 5], 5, "विकास")       # skipped ि: a missing i-matra
+    assert not spelled_ok([0, 1, 2, 3, 2, 3, 4, 5], 5, "विकास")  # went back from का: a repeat
 
 
 def test_roman_write_word_does_not_retry(monkeypatch):
@@ -289,3 +292,32 @@ def test_a_letter_that_sticks_up_over_the_headline_is_an_extra_mark():
     u_high = np.array([[0.0, 0.0], [0.03, 0.24]])  # 0.06 over the headline: reads like a second े
     assert extra_marks([u_low, e_sign, head], "उनके") == 0
     assert extra_marks([u_high, e_sign, head], "उनके") == 1
+
+
+def test_close_headline_runs_the_headline_over_all_the_letters():
+    from hw.model.write import close_headline, headline_cover
+    stem = np.array([[0.0, 0.0], [0.0, 0.3]])
+    letter = np.array([[0.3, 0.05], [0.35, 0.3], [0.5, 0.1]])
+    head = np.array([[0.25, 0.0], [0.5, 0.0]])  # starts after the first stem
+    out = close_headline([stem, letter, head])
+    assert headline_cover([stem, letter, head]) < 0.75 and headline_cover(out) == 1.0
+    assert out[2][0, 0] == 0.0 and out[2][0, 1] == 0.0 and len(out) == 3
+    full = np.array([[0.0, 0.0], [0.5, 0.0]])
+    assert np.array_equal(close_headline([stem, letter, full])[2], full)  # a full headline stays the same
+
+
+def test_kannada_word_is_checked_in_token_order(monkeypatch):
+    import hw.model.write as w
+    from hw.model.data import VOCABS
+    torch.manual_seed(0)
+    net = Synthesis(len(VOCABS["kannada"]) + 1, hidden=8, k=2, m=2)
+    net.script = "kannada"
+    real, traces = w.generate, iter([[0, 1, 3], [0, 1, 2, 3, 4]])  # ಮತ್ತು is 4 tokens; the first try skips one
+
+    def fake(*a, trace=None, **k):
+        trace.extend(next(traces))
+        return real(*a, **k)
+    monkeypatch.setattr(w, "generate", fake)
+    strokes, flawed = w.write_word(net, NORM, "ಮತ್ತು", 1.0, 0)
+    assert flawed is False and strokes
+    assert w.sheet_words(__import__("pathlib").Path("missing"), "kannada")[0] == "ಮನೆ"
