@@ -382,3 +382,17 @@ def test_a_batch_counts_the_words_sent_since_it_began(tmp_path):
     assert r.returncode == 0, r.stderr
     assert "2 words left" in r.stdout
     assert sum(len(p["text"].split()) for p in json.loads(out.read_text(encoding="utf-8"))) <= 2
+
+
+def test_kannada_prompts_leave_out_one_article_names_and_split_case_endings(tmp_path):
+    from hw.__main__ import rebuild_prompts
+    import json
+    far = ["ಮನೆಯಲ್ಲಿ ಇದ್ದರು"] + ["ಬೇರೆ ಸಾಲು"] * 12  # ಮನೆಯಲ್ಲಿ in lines far apart
+    lines = ["ಸ್ಟಾನಿಸ್ಲಾವಸ್ಕಿ ನಾಟಕ"] * 4 + far * 3
+    for i, y in ((5, 1896), (20, 1900), (35, 2001)):  # ರಲ್ಲಿ in lines far apart, always after a number
+        lines.insert(i, f"{y} ರಲ್ಲಿ ಬಂದರು")
+    (tmp_path / "kannada.txt").write_text("\n".join(lines), encoding="utf-8")
+    out = tmp_path / "p.json"
+    rebuild_prompts(tmp_path, tmp_path / "none", out, ["kannada"], weak_dir=tmp_path)
+    texts = {p["text"] for p in json.loads(out.read_text(encoding="utf-8"))}
+    assert "ಮನೆಯಲ್ಲಿ" in texts and "ಸ್ಟಾನಿಸ್ಲಾವಸ್ಕಿ" not in texts and "ರಲ್ಲಿ" not in texts

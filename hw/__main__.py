@@ -1,5 +1,6 @@
 """Command line: python -m hw corpus | prompts | coverage | serve."""
 import argparse
+import regex
 import functools
 import http.server
 import json
@@ -53,6 +54,17 @@ def cmd_corpus_stories(a):
     print(f"devanagari-stories: {len(text):,} characters")
 
 
+def _article_spread(text: str, gap: int = 10) -> Counter:
+    """How many lines each word is in, or 1 if all its lines are less than `gap` apart. An article spans several
+    lines and the corpus does not mark where one ends: a name used all through one article (lines 597-603 for
+    ಸ್ಟಾನಿಸ್ಲಾವಸ್ಕಿ) counts once."""
+    lines = {}
+    for i, line in enumerate(text.splitlines()):
+        for w in set(words_of(line, "kannada")):
+            lines.setdefault(w, []).append(i)
+    return Counter({w: len(ix) if ix[-1] - ix[0] >= gap else 1 for w, ix in lines.items()})
+
+
 def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need: int = 3, capitals: str = "",
                     capital_letters: int = 0, weak_dir: Path = MODEL, max_words: int | None = None,
                     skip: set[str] = frozenset()) -> int:
@@ -77,7 +89,11 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
     # Models H and K do not join pieces (Hindi spec 6), so single aksharas and pairs only cost screens.
     candidates = [p for p in candidates if p.script == "roman" or p.kind not in ("unit", "pair")]
     if "kannada" in scripts:  # words only (owner); a word of one article is often a name (ಸ್ಟಾನಿಸ್ಲಾವಸ್ಕಿ)
-        spread = Counter(w for line in texts["kannada"].splitlines() for w in set(words_of(line, "kannada")))
+        spread = _article_spread(texts["kannada"])
+        # A word that mostly comes after a number or a bracket is a case ending written apart: "1896 ರಲ್ಲಿ", "(2006) ನಿಂದ".
+        after = Counter(regex.findall(r"(?:[0-9೦-೯]+\s+|\)\s*)([\p{L}\p{M}\u200c\u200d]+)", texts["kannada"]))
+        total = Counter(words_of(texts["kannada"], "kannada"))
+        spread = Counter({w: n for w, n in spread.items() if after[w] * 2 < total[w]})
         # No year (೨೦೧೮), no initial (ಪಿ), no loanword with a final virama (ಫ್ರೆಂಚ್): Kannada words end in a vowel.
         candidates = [p for p in candidates if p.script != "kannada" or (
             p.kind == "word" and spread[p.text] >= 3 and len(units(p.text)) > 1
