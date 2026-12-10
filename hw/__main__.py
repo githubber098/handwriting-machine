@@ -415,9 +415,25 @@ def cmd_model_prep_self(a):
     from hw.model.cpar import owner_scale
     from hw.model.data import owner_items
     from hw.model.selfwords import prep, words_for
+    deadline = time.time() + a.hours * 3600 if a.hours else None
+    if a.script == "kannada":  # no OCR reads Kannada: the spelling check and the owner's size instead (Kannada spec 5)
+        import numpy as np
+        from hw.model.selfwords import words_for_kannada
+        from hw.units import units
+        own = owner_items(a.sessions, "kannada")
+        if len(own) < MIN_HINDI:
+            sys.exit(f"Error: {len(own)} Kannada samples. Write more on the iPad first (hw serve --port 8002).")
+        per = [np.ptp(np.cumsum(i.offsets[:, 0])) / len(units(i.text)) for i in own if " " not in i.text.strip()]
+        height = owner_scale(own)[0]
+        size = (float(np.percentile(per, 5)), float(np.percentile(per, 95)), height)
+        text = (a.corpus / "kannada.txt").read_text(encoding="utf-8")
+        if not (a.ckpt or MODEL / "kannada-fonts.best.ckpt").exists():
+            sys.exit("Error: data/model/kannada-fonts.best.ckpt is missing. Run the kannada fonts stage first.")
+        prep(a.ckpt or MODEL / "kannada-fonts.best.ckpt", words_for_kannada(text, a.words), MODEL / "kannada-self.npz",
+             height, a.keep, a.tries, workers=a.workers, deadline=deadline, pass_=a.pass_, size=size)
+        return
     text = "\n".join(f.read_text(encoding="utf-8") for f in sorted(a.corpus.glob("devanagari*.txt")))
     height = owner_scale(owner_items(a.sessions, "devanagari"))[0]
-    deadline = time.time() + a.hours * 3600 if a.hours else None
     prep(a.ckpt or CKPT["devanagari"], words_for(text, a.words), MODEL / "selfwords.npz", height, a.keep, a.tries,
          workers=a.workers, deadline=deadline, pass_=a.pass_)
 
@@ -440,7 +456,7 @@ def _covered(items):
 
 def _kannada_stage(a):
     """(items, checkpoint, start checkpoint) of a model K stage (Kannada spec 3): Chars74K aksharas from model H,
-    then traced scans and font words, then the owner's words. The self stage is not built yet."""
+    then traced scans and font words, then its own spelled words, then the owner's words."""
     from hw.model.brush import items as npz_items
     from hw.model.data import owner_items
 
@@ -458,12 +474,18 @@ def _kannada_stage(a):
         items += npz_items(need(MODEL / "kannada-iiit.npz", f"{prep} iiit"))
         init = a.init or need(MODEL / "kannada-c74.best.ckpt", "Run the kannada pretrain stage first.")
         return items, MODEL / "kannada-fonts.ckpt", init
-    if a.stage == "self":
-        sys.exit("Error: the self stage is not built for Kannada yet (Kannada plan).")
     items = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
+    if a.stage == "self":  # model K's own spelled words, and the owner's words as OWNER_SHARE of them
+        own = items
+        items = npz_items(need(MODEL / "kannada-self.npz", "Run: uv run python -m hw model prep-self --script kannada"))
+        if own:
+            items += own * max(1, round(OWNER_SHARE * len(items) / len(own)))
+        init = a.init or need(MODEL / "kannada-fonts.best.ckpt", "Run the kannada fonts stage first.")
+        return items, MODEL / "kannada-self.ckpt", init
     if len(items) < MIN_HINDI:
         sys.exit(f"Error: {len(items)} Kannada samples. Write more on the iPad first (hw serve --port 8002).")
-    init = a.init or next((p for p in (MODEL / "kannada-fonts.best.ckpt", MODEL / "kannada-c74.best.ckpt") if p.exists()),
+    init = a.init or next((p for p in (MODEL / "kannada-self.best.ckpt", MODEL / "kannada-fonts.best.ckpt",
+                                       MODEL / "kannada-c74.best.ckpt") if p.exists()),
                           None) or need(MODEL / "kannada-c74.best.ckpt", "Run the kannada pretrain stage first.")
     return items, MODEL / "kannada.ckpt", init
 
@@ -924,7 +946,10 @@ def main():
     c.add_argument("--workers", type=int, default=1, help="1 is fastest here: parallel workers each ran 3 to 6 times slower (2026-12-06)")
     c.add_argument("--pass", dest="pass_", type=int, default=1, help="2 and later: the same words again with new seeds")
     c.add_argument("--hours", type=float, default=0, help="stop starting new shards after this many hours (0: no limit)")
-    c.add_argument("--ckpt", type=Path, help="model that writes the words (default: the main Hindi model)")
+    c.add_argument("--ckpt", type=Path, help="model that writes the words (default: the main Hindi model; "
+                   "kannada: the fonts stage)")
+    c.add_argument("--script", choices=["devanagari", "kannada"], default="devanagari",
+                   help="kannada: no OCR; the spelling check and the owner's word size pick the tries")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.set_defaults(f=cmd_model_prep_self)
     c = md.add_parser("prep-iiit", help="trace the IIIT Hindi handwriting word scans for model H's fonts stage")

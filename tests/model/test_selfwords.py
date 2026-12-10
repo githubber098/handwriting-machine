@@ -36,3 +36,17 @@ def test_a_later_pass_uses_new_seeds(monkeypatch):
     for p in (1, 2):
         sw.shard_items(0, ["कम"], keep=1, tries=2, write=lambda w, s, p=p: (seeds[p].append(s), (stroke, False))[1], pass_=p)
     assert seeds[1] and not set(seeds[1]) & set(seeds[2])
+
+
+def test_kannada_keeps_spelled_tries_of_the_owners_size_without_ocr(monkeypatch):
+    monkeypatch.setattr(sw, "ocr_many", lambda p: (_ for _ in ()).throw(AssertionError("no OCR for Kannada")))
+    good = [np.array([[0, 0], [0.3, 0.2]]), np.array([[0.4, 0], [0.6, 0.2]])]  # 0.6 wide, 0.2 high: 0.2 per akshara
+    wide = [np.array([[0, 0], [3.0, 0.2]])]
+    tries = iter([(good, True), (wide, False), (good, False)])  # misspelled, too wide, kept
+    _, kept, made = sw.shard_items(0, ["ಮನೆಯ"], 1, 3, write=lambda w, s: next(tries), size=(0.1, 0.4, 0.2))
+    assert made == 3 and len(kept) == 1 and kept[0][0] == "ಮನೆಯ"
+
+
+def test_kannada_self_words_have_3_or_more_aksharas():
+    words = sw.words_for_kannada("ಮನೆ ಮನೆ ಕನ್ನಡ ಕನ್ನಡ ಬರೆದನು ನಮ್ಮ", 10)
+    assert words == ["ಬರೆದನು"]  # ಕನ್ನಡ is a sheet word; ಮನೆ and ನಮ್ಮ have 2 aksharas

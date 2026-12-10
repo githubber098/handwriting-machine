@@ -77,3 +77,9 @@ Kannada and English on one page. Piece-joining (model B).
 - **Pen lifts.** The tracer lifted the pen 3 more times per word than the owner (median). A join rule (`JOIN = 3` ink widths) makes it 2, at the same score.
 - **What is left.** Best stroke directions would give 63%. Stroke order is already 98.7% right by pairs, so order is not the main loss.
 - **Chars74K labels.** 41 classes are "Nothing", class 8 is drawn as ೠ but labelled ಖೊ, and about 30 `ೃ` labels appear twice. These are left out: 7,898 aksharas are kept.
+
+## 10. Self stage and stroke direction (2026-12-10)
+
+- **Self stage.** `hw model prep-self --script kannada` has model K write common words of 3 or more aksharas. No OCR reads Kannada, so a try is kept if it passes the spelling check and its size matches the owner's words. The width per akshara must be in the owner's 5-95 percentile range, and the height must be 0.6 to 1.6 times the owner's. The train self stage adds the owner's words as `OWNER_SHARE`. Risk: without OCR, a wrong letter shape of the right size can pass. The owner's check sheet must catch it.
+- **Stroke direction: no change.** Human strokes start at the left end 96-100% of the time, except steep rising strokes (45%). Short steep strokes start at the top 92-96% of the time, but a rule for them did not help: Chars74K went from 52% to 51% good.
+- **Why.** For each type of traced stroke, flipping it helps in at most 28% of cases, and in less than 10% for most types. The direction errors come from traced strokes that do not match human strokes, not from a wrong rule. The 63% ceiling needs the letter as context. Model K can learn this from Chars74K and the owner's words, which have the real direction.

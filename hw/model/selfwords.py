@@ -39,6 +39,29 @@ def words_for(text: str, n: int) -> list[str]:
             and w not in check and w not in SHEET_WORDS_DEVA][:n]
 
 
+def words_for_kannada(text: str, n: int) -> list[str]:
+    """The n most common Kannada words of 3 or more aksharas and at most 12 characters, not on the sheet.
+
+    Words of 1 or 2 aksharas are left out, as for Hindi: they teach little."""
+    from hw.model.kprep import top_words as kan_top
+    from hw.model.write import SHEET_WORDS_KAN
+    from hw.units import units
+    top = kan_top(text, 10**6)
+    check = set(top[2000:3000])
+    return [w for w in top if len(units(w)) >= 3 and len(w) <= 12 and w not in check and w not in SHEET_WORDS_KAN][:n]
+
+
+def size_ok(strokes: list[np.ndarray], word: str, size: tuple[float, float, float]) -> bool:
+    """Model K's check in place of OCR (no OCR reads Kannada): the word's width per akshara is in the owner's
+    (low, high) range, and its 10-90 percentile height is 0.6 to 1.6 times the owner's. A skipped or repeated
+    letter is the spelling check's job; this check finds scribbles, run-on tails and squashed words."""
+    from hw.units import units
+    lo, hi, height = size
+    p = np.concatenate(strokes)
+    h = float(np.percentile(p[:, 1], 90) - np.percentile(p[:, 1], 10))
+    return lo <= float(np.ptp(p[:, 0])) / len(units(word)) <= hi and 0.6 * height <= h <= 1.6 * height
+
+
 def ocr_many(pngs: list[str]) -> dict[str, str]:
     """NFD text without spaces that Apple Vision (hi-IN) reads in each image, from one process; an image with no text maps to ""."""
     from hw.notebook.ocr import _tool
@@ -75,8 +98,11 @@ def _load(ckpt: str) -> None:
     _NORM = meta["norm"]
 
 
-def shard_items(k: int, words: list[str], keep: int, tries: int, write=None, pass_: int = 1) -> tuple[int, list[tuple], int]:
-    """(k, kept (text, offsets, key) items, tries made) for one shard of words. Each pass uses new seeds."""
+def shard_items(k: int, words: list[str], keep: int, tries: int, write=None, pass_: int = 1,
+                size: tuple | None = None) -> tuple[int, list[tuple], int]:
+    """(k, kept (text, offsets, key) items, tries made) for one shard of words. Each pass uses new seeds.
+
+    With size (model K): no OCR; a try is kept if it passes the spelling check and size_ok."""
     if write is None:
         from hw.model.write import write_word
         write = lambda w, seed: write_word(_NET, _NORM, w, 1.0, seed)
@@ -91,6 +117,10 @@ def shard_items(k: int, words: list[str], keep: int, tries: int, write=None, pas
                     made += 1
                     seed = (pass_ - 1) * 10**9 + ((k * 1000 + i) * ROUNDS + r) * 100 + t
                     strokes, bad = write(w, seed)
+                    if size is not None:
+                        if not bad and strokes and size_ok(strokes, w, size) and len(kept[w]) < keep:
+                            kept[w].append((w, to_offsets(strokes), f"self/{w}/{seed}"))
+                        continue
                     if bad or looks_wrong(strokes, w):
                         continue
                     png = f"{d}/{i}_{r}_{t}.png"
@@ -115,14 +145,14 @@ def _job(a):
 
 
 def prep(ckpt: Path, words: list[str], out: Path, height: float, keep: int = 4, tries: int = 8, shard: int = 25,
-         workers: int = 1, deadline: float | None = None, pass_: int = 1, log=print) -> dict:
+         workers: int = 1, deadline: float | None = None, pass_: int = 1, log=print, size: tuple | None = None) -> dict:
     """Up to `keep` OCR-exact tries per word, in shard files under out.with_suffix(".d"), then all of them in `out`.
 
     Run it again to continue: shards already saved are skipped. Pass 2 and later write each word again with new seeds, into their own folder; `out` gets the tries of all passes. Stops starting work at `deadline` (epoch seconds).
     """
     parts = out.with_suffix(".d") if pass_ == 1 else out.with_name(f"{out.stem}.p{pass_}.d")
     parts.mkdir(parents=True, exist_ok=True)
-    jobs = [(k, words[s:s + shard], keep, tries, None, pass_) for k, s in enumerate(range(0, len(words), shard))
+    jobs = [(k, words[s:s + shard], keep, tries, None, pass_, size) for k, s in enumerate(range(0, len(words), shard))
             if not (parts / f"{k:05d}.npz").exists()]
     log(f"{len(jobs)} shards to do, {workers} workers")
     t0, done, made, failed = time.time(), 0, 0, 0
