@@ -104,8 +104,9 @@ def rebuild_prompts(corpus: Path, sessions: Path, out_path: Path, scripts, need:
         t = {(s, n, g) for n, k in DEFAULT_TOP.items() for g in wanted(counts, n, k, s)}
         have.update({(s, n, g): v for n, c in written(samples, s).items() for g, v in c.items()})
         weak_file = weak_dir / f"weak-{s}.json"
-        if weak_file.exists():  # after `hw model probe`: only what model H spells wrong, `need` more samples each
-            data = json.loads(weak_file.read_text(encoding="utf-8"))
+        data = json.loads(weak_file.read_text(encoding="utf-8")) if weak_file.exists() else {}
+        if "units" in data:  # after `hw model probe`: only what model H spells wrong, `need` more samples each
+            # (a notes-only file, as weak-kannada.json before any probe, leaves the batch on general coverage)
             # The owner's notes on words model H wrote badly: the bad letters of each are weak too (2026-12-10).
             weak = set(data["units"]) | {u for f in data.get("feedback", []) for u in f["letters"]}
             # A weak letter is a target even when it is too rare for the 90% set (धु, क्ति: 2026-12-10).
