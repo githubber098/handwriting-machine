@@ -37,6 +37,9 @@ SELF = Config(lr=2e-4, batch=32, steps=20_000, val_every=500, save_every=500, pa
 FINETUNE = Config(lr=1e-4, batch=16, steps=3_000, val_every=50, save_every=50, patience=10)
 
 
+I_FIRST = True  # new model H runs read ि before its akshara (data.spans); the checkpoint records it (2026-12-11)
+
+
 def _norm(items: list[Item]) -> list[float]:
     d = np.concatenate([i.offsets[:, :2] for i in items])
     return [float(v) for v in (*d.mean(0), *d.std(0))]  # mean x, mean y, std x, std y
@@ -53,7 +56,7 @@ def _batch(items: list[Item], norm: list[float], device: str, script: str = "rom
         o[:, :2] = (o[:, :2] - norm[:2]) / norm[2:]
         seq[k, :len(o)] = o
         mask[k, :len(o) - 1] = True
-        e = encode(i.text, script)
+        e = encode(i.text, script, i_first=I_FIRST)
         text[k, :len(e)] = e
     seq, text = torch.from_numpy(seq).to(device), torch.from_numpy(text).to(device)
     return seq[:, :-1], seq[:, 1:], torch.from_numpy(mask).to(device), text
@@ -101,6 +104,7 @@ def load_model(ckpt: Path, device: str = "cpu") -> tuple[Synthesis, dict]:
     net = Synthesis(vocab, **data["sizes"]).to(device)
     net.load_state_dict(data["model"])
     net.script, net.joined = script, vocab == len(VOCABS[script]) + 1
+    net.i_first = bool(data.get("i_first", False))  # older checkpoints read ि after its letter
     return net, {k: v for k, v in data.items() if k not in ("model", "optim")} | {"script": script}
 
 
@@ -139,7 +143,8 @@ def run(items: list[Item], ckpt: Path, cfg: Config, device: str, init: Path | No
 
     def state() -> dict:
         return {"model": net.state_dict(), "optim": opt.state_dict(), "step": step, "norm": norm,
-                "sizes": sizes, "best_val_loss": best, "bad": bad, "val_loss": val, "script": script}
+                "sizes": sizes, "best_val_loss": best, "bad": bad, "val_loss": val, "script": script,
+                "i_first": I_FIRST and script == "devanagari"}
 
     chunks = _chunks(train_items, cfg.batch)
     t0, done = time.time(), step

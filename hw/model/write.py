@@ -71,8 +71,8 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
     Generation stops when the attention window passes the last character, or at the step limit.
     trace gets the character the attention is on at each step (the spelling check uses it).
     """
-    script, joined = getattr(net, "script", "roman"), getattr(net, "joined", True)
-    ids = torch.from_numpy(encode(text, script, joined))[None]  # a bad character stops here, before any work
+    script, joined, i_first = getattr(net, "script", "roman"), getattr(net, "joined", True), getattr(net, "i_first", False)
+    ids = torch.from_numpy(encode(text, script, joined, i_first))[None]  # a bad character stops here, before any work
     device = next(net.parameters()).device
     ids = ids.to(device)
     g = torch.Generator().manual_seed(seed) if seed is not None else None
@@ -96,7 +96,7 @@ def generate(net, norm: list[float], text: str, bias: float = 1.0, seed: int | N
         if phi[-1] > phi[:-1].max():
             break
     if trace is not None and script != "kannada":  # token places to character places (model K keeps token places: its tokens are in drawing order): a joined letter's steps go over its characters in turn
-        sp, t = spans(text, script, joined), trace[:]
+        sp, t = spans(text, script, joined, i_first), trace[:]
         trace.clear()
         for j, run in groupby(t):
             r, (_, a, b) = len(list(run)), sp[min(j, len(sp) - 1)]

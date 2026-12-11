@@ -101,3 +101,11 @@ def test_kannada_tokens_follow_the_owners_drawing_order():
     assert sorted(a for _, a, b in spans("ಸ್ವಾತಂತ್ರ್ಯ", "kannada") for a in range(a, b)) == list(range(11))
     ids = encode("ಮತ್ತು", "kannada")
     assert len(ids) == 4 and ids.max() <= len(KAN_VOCAB)
+
+
+def test_i_first_puts_the_i_sign_before_its_akshara():
+    from hw.model.data import spans
+    order = lambda w: [t for t, _, _ in spans(w, "devanagari", True, True)]  # noqa: E731
+    assert order("महिला") == ["म", "ि", "ह", "ल", "ा"]
+    assert order("व्यक्ति") == ["व", "्", "य", "ि", "क", "्", "त"]
+    assert [t for t, _, _ in spans("महिला", "devanagari")] == ["म", "ह", "ि", "ल", "ा"]  # old checkpoints

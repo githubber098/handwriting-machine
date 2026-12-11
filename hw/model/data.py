@@ -67,8 +67,13 @@ def kannada_spans(text: str) -> list[tuple[str, int, int]]:
     return out
 
 
-def spans(text: str, script: str = "roman", joined: bool = True) -> list[tuple[str, int, int]]:
-    """(token, start, end) in text: each joined letter (JOINED) is one token, every other character is one."""
+def spans(text: str, script: str = "roman", joined: bool = True, i_first: bool = False) -> list[tuple[str, int, int]]:
+    """(token, start, end) in text: each joined letter (JOINED) is one token, every other character is one.
+
+    i_first: a ि token goes before its akshara (मि: ि, म), the order the pen draws it. The attention only moves
+    forward, so with ि after म a model cannot draw the ि stem first, as the owner, the fonts and the scans do: it
+    learned to leave out the stem or to share the stem before it (2026-12-11).
+    """
     if script == "kannada":
         return kannada_spans(text)
     out, i = [], 0
@@ -76,17 +81,29 @@ def spans(text: str, script: str = "roman", joined: bool = True) -> list[tuple[s
         k = next((k for k in JOINED if text.startswith(k, i)), None) if script == "devanagari" and joined else None
         out.append((JOINED[k], i, i + len(k)) if k else (text[i], i, i + 1))
         i = out[-1][2]
+    if i_first and script == "devanagari":
+        for j, (t, _, _) in enumerate(out):
+            if t != "ि" or j == 0:
+                continue
+            k = j - 1
+            if out[k][0] == "़" and k > 0:
+                k -= 1
+            while k >= 2 and out[k - 1][0] == "्":  # half letters before it: क्ति is ि, क, ्, त
+                k -= 2
+                if out[k][0] == "़" and k > 0:
+                    k -= 1
+            out.insert(k, out.pop(j))
     return out
 
 
-def encode(text: str, script: str = "roman", joined: bool = True) -> np.ndarray:
+def encode(text: str, script: str = "roman", joined: bool = True, i_first: bool = False) -> np.ndarray:
     """Token ids from 1; 0 is padding. joined=False: the ids of a model H from before JOINED."""
     vocab = VOCABS[script]
     bad = sorted({c for c in text if c not in vocab})
     if bad:
         model = {"roman": "model A", "devanagari": "model H"}.get(script, "model K")
         raise VocabError(f"{model} cannot write these characters: {' '.join(bad)}")
-    return np.array([vocab.index(t) + 1 for t, _, _ in spans(text, script, joined)], np.int64)
+    return np.array([vocab.index(t) + 1 for t, _, _ in spans(text, script, joined, i_first)], np.int64)
 
 
 @dataclass
