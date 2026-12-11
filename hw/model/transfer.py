@@ -31,7 +31,7 @@ def widen(src: dict, sizes: dict) -> dict:
     """
     from hw.model.data import DEVA_VOCAB, JOINED, OLD_DEVA_VOCAB
     old = src["cell1.weight_ih"].shape[1] - 3
-    seeds = [k[0] for k in JOINED] + ["ि"]  # the letter each new column starts from; the ि hook starts from ि
+    seeds = [k[0] for k in JOINED] + ["ि", "र"]  # the letter each new column starts from: ि hook from ि, reph from र
     have = old - (len(OLD_DEVA_VOCAB) + 1)
     if have >= len(seeds):
         return src

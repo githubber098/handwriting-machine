@@ -276,6 +276,11 @@ def join_headline(strokes: list[np.ndarray], gaps: list[tuple[float, float]] = (
     x1 = max([pts[:, 0].max()] + [s[:, 0].max() for s in letters])
     xs = np.append(np.arange(x0, x1, 0.01), x1)
     mid, y_mid = (x0 + x1) / 2, pts[:, 1].mean()
+    # The line sits on the letters: model H's pieces can float above them (लोगों, 2026-12-11). Marks over the
+    # headline (ि hook, े, ं) do not count.
+    tops = [s[:, 1].min() for s in letters if abs(s[:, 1].min() - y_mid) < 0.1]
+    if tops:
+        y_mid = float(np.median(tops))
     if profile is None:  # a straight line through the pieces
         slope = float(np.clip(np.polyfit(pts[:, 0], pts[:, 1], 1)[0], -0.1, 0.1))
         ys = y_mid + slope * (xs - mid)
@@ -313,7 +318,8 @@ def break_gaps(off: np.ndarray, trace: list[int], word: str, rng=None, widths=()
     for c, ch in enumerate(word):
         m = (tr == c) & ~on_head
         if ch in BREAK_DEVA and m.sum() >= 3:
-            a, b = pts[m, 0].min(), pts[m, 0].max()
+            # The middle 60% of its points: the attention lags the pen, so a few ध points sit over the आ before it.
+            a, b = np.percentile(pts[m, 0], [20, 80])
             if b - a <= STEM or (rng is not None and rng.random() >= share):
                 continue
             w = b - STEM - a if rng is None or not len(widths) else min(float(rng.choice(widths)), b - STEM - a)
@@ -449,13 +455,16 @@ def spelled_ok(trace: list[int], n: int, word: str = "") -> bool:
     The i-matra (ि) shares a place with the start of its akshara: a hand writes its stem before the letter, so the
     attention goes from the letter to ि and back. The strict order rejected 13 of 40 such tries (2026-12-09).
     """
-    if "ि" in word:
+    if "ि" in word or "र्" in word:
         from hw.units import units
         if not set(range(len(word))) <= set(trace):  # the ि must still get its turn: a missing ि is a known fault
             return False
         slot = []
         for u in units(word):
             start = len(set(slot))
+            if "र्" in u:  # a reph akshara is read in pen order (data.spans): only the akshara order counts
+                slot += [start] * len(u)
+                continue
             for c in u:
                 slot.append(start if c == "ि" else len(set(slot)))
         m = len(set(slot))

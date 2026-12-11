@@ -22,6 +22,11 @@ DEVA_VOCAB += "".join(JOINED.values())
 # (2026-12-11: with ि alone before its akshara, model H dropped the hook in व्यक्ति and परिवार).
 I_HOOK = "\ue004"
 DEVA_VOCAB += I_HOOK
+# The reph (र् over the next letter): Unicode puts it first, the pen draws it after the akshara (the owner, and the
+# tracer, which puts marks over the headline after the letter under them). With i_order "split" it is one token there.
+REPH = "\ue005"
+DEVA_VOCAB += REPH
+DEVA_SIGNS = set("ािीुूृॄेैोौॅॉ")  # vowel signs drawn with their akshara
 # Model K (Kannada spec 2). The owner draws an akshara as: base letter, vowel sign, ottu, arkavattu (2026-12-10:
 # ಮತ್ತು is ತ, ು, then the ottu; ಪೂರ್ವ is ವ, then the arkavattu). Unicode stores the ottu and ರ್ first, so model K
 # reads each akshara in drawing order, with one token per ottu (an ottu is a shape of its own) and one for the arkavattu.
@@ -86,6 +91,24 @@ def spans(text: str, script: str = "roman", joined: bool = True, i_order: str = 
         k = next((k for k in JOINED if text.startswith(k, i)), None) if script == "devanagari" and joined else None
         out.append((JOINED[k], i, i + len(k)) if k else (text[i], i, i + 1))
         i = out[-1][2]
+    if i_order == "split" and script == "devanagari":
+        is_cons = lambda t: "क" <= t <= "ह" or "\u0958" <= t <= "\u095f" or t in JOINED.values()  # noqa: E731
+        j = 0
+        while j < len(out) - 2:
+            if out[j][0] == "र" and out[j + 1][0] == "्" and is_cons(out[j + 2][0]):
+                m = j + 2  # the akshara: consonants joined by ्, a nukta, then its vowel signs
+                while True:
+                    if m + 1 < len(out) and out[m + 1][0] == "़":
+                        m += 1
+                    if m + 2 < len(out) and out[m + 1][0] == "्" and is_cons(out[m + 2][0]):
+                        m += 2
+                    else:
+                        break
+                while m + 1 < len(out) and out[m + 1][0] in DEVA_SIGNS:
+                    m += 1
+                out.insert(m + 1, (REPH, out[j][1], out[j + 1][2]))
+                del out[j:j + 2]
+            j += 1
     if i_order and script == "devanagari":
         for j, (t, _, _) in enumerate(out):
             if t != "ि" or j == 0:

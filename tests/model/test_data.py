@@ -105,9 +105,11 @@ def test_kannada_tokens_follow_the_owners_drawing_order():
 
 def test_i_first_puts_the_i_sign_before_its_akshara():
     from hw.model.data import spans
-    from hw.model.data import I_HOOK
+    from hw.model.data import I_HOOK, REPH
     order = lambda w: [t for t, _, _ in spans(w, "devanagari", True, "first")]  # noqa: E731
     assert order("महिला") == ["म", "ि", "ह", "ल", "ा"]
     assert order("व्यक्ति") == ["व", "्", "य", "ि", "क", "्", "त"]
     assert [t for t, _, _ in spans("महिला", "devanagari")] == ["म", "ह", "ि", "ल", "ा"]  # old checkpoints
     assert [t for t, _, _ in spans("व्यक्ति", "devanagari", True, "split")] == ["व", "्", "य", "ि", "क", "्", "त", I_HOOK]
+    assert [t for t, _, _ in spans("धर्म", "devanagari", True, "split")] == ["ध", "म", REPH]
+    assert [t for t, _, _ in spans("पूर्वी", "devanagari", True, "split")] == ["प", "ू", "व", "ी", REPH]
