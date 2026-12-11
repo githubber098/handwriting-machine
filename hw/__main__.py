@@ -493,6 +493,11 @@ def _kannada_stage(a):
     if a.stage == "fonts":
         items = npz_items(need(MODEL / "kannada-fonts.npz", f"{prep} fonts"))
         items += npz_items(need(MODEL / "kannada-iiit.npz", f"{prep} iiit"))
+        # and the owner's words: without them the long stage learned letters from the scans and fonts, such as a
+        # loop in ನ that the owner does not draw (owner, sheet 1, 2026-12-11)
+        own = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
+        if own:
+            items += own * max(1, round(OWNER_SHARE * len(items) / len(own)))
         init = a.init or need(MODEL / "kannada-c74.best.ckpt", "Run the kannada pretrain stage first.")
         return items, MODEL / "kannada-fonts.ckpt", init
     items = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
