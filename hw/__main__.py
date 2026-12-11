@@ -591,7 +591,9 @@ def cmd_model_train(a):
                 print(f"{len(extra)} words with a weak letter, {a.weak_repeat} times each")
         if a.stage in ("fonts", "self"):  # not the owner's words: the owner cuts the headline on purpose
             items = _covered(items)
-        if a.stage == "self":  # the owner's words too, so the long stage learns their letter shapes (2026-12-10)
+        # The owner's words too, so the long stage learns their letter shapes (2026-12-10). The fonts stage needs them
+        # when the self stage is skipped: without them, न and ल kept the print shapes after a 10,000-step finetune (2026-12-12).
+        if a.stage in ("fonts", "self"):
             from hw.model.data import owner_items
             own = owner_items(a.sessions, "devanagari") if a.sessions.exists() else []
             if own:
@@ -612,7 +614,7 @@ def cmd_model_train(a):
             if not init.exists():
                 sys.exit("Error: data/model/devanagari-fonts.best.ckpt is missing. Run the fonts stage first.")
         if a.stage == "fonts":
-            init = MODEL / "devanagari-cpar.best.ckpt"
+            init = a.init or MODEL / "devanagari-cpar.best.ckpt"
             if not init.exists():
                 sys.exit("Error: data/model/devanagari-cpar.best.ckpt is missing. Run the devanagari pretrain stage first.")
     else:
