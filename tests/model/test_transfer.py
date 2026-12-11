@@ -25,7 +25,9 @@ def test_widen_adds_a_column_for_each_joined_letter():
     net = Synthesis(len(DEVA_VOCAB) + 1, **sizes)
     net.load_state_dict(new)
     ka = 3 + DEVA_VOCAB.index("क") + 1
-    assert torch.equal(new["cell1.weight_ih"][:, -len(JOINED)], old["cell1.weight_ih"][:, ka])
+    assert torch.equal(new["cell1.weight_ih"][:, -len(JOINED) - 1], old["cell1.weight_ih"][:, ka])
+    i = 3 + DEVA_VOCAB.index("ि") + 1  # the ि hook column starts as ि
+    assert torch.equal(new["cell1.weight_ih"][:, -1], old["cell1.weight_ih"][:, i])
     assert widen(new, sizes) is new
 
 

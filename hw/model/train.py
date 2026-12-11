@@ -37,7 +37,7 @@ SELF = Config(lr=2e-4, batch=32, steps=20_000, val_every=500, save_every=500, pa
 FINETUNE = Config(lr=1e-4, batch=16, steps=3_000, val_every=50, save_every=50, patience=10)
 
 
-I_FIRST = True  # new model H runs read ि before its akshara (data.spans); the checkpoint records it (2026-12-11)
+I_ORDER = "split"  # new model H runs: ि stem before its akshara, hook after (data.spans); the checkpoint records it
 
 
 def _norm(items: list[Item]) -> list[float]:
@@ -47,7 +47,8 @@ def _norm(items: list[Item]) -> list[float]:
 
 def _batch(items: list[Item], norm: list[float], device: str, script: str = "roman"):
     t = max(len(i.offsets) for i in items)
-    u = max(len(i.text) for i in items)
+    codes = [encode(i.text, script, i_order=I_ORDER if script == "devanagari" else "") for i in items]
+    u = max(len(e) for e in codes)  # a split ि is 2 tokens for 1 character
     seq = np.zeros((len(items), t, 3), np.float32)
     mask = np.zeros((len(items), t - 1), bool)
     text = np.zeros((len(items), u), np.int64)
@@ -56,8 +57,7 @@ def _batch(items: list[Item], norm: list[float], device: str, script: str = "rom
         o[:, :2] = (o[:, :2] - norm[:2]) / norm[2:]
         seq[k, :len(o)] = o
         mask[k, :len(o) - 1] = True
-        e = encode(i.text, script, i_first=I_FIRST)
-        text[k, :len(e)] = e
+        text[k, :len(codes[k])] = codes[k]
     seq, text = torch.from_numpy(seq).to(device), torch.from_numpy(text).to(device)
     return seq[:, :-1], seq[:, 1:], torch.from_numpy(mask).to(device), text
 
@@ -103,8 +103,10 @@ def load_model(ckpt: Path, device: str = "cpu") -> tuple[Synthesis, dict]:
     vocab = data["model"]["cell1.weight_ih"].shape[1] - 3  # a model H from before JOINED has fewer ids
     net = Synthesis(vocab, **data["sizes"]).to(device)
     net.load_state_dict(data["model"])
-    net.script, net.joined = script, vocab == len(VOCABS[script]) + 1
-    net.i_first = bool(data.get("i_first", False))  # older checkpoints read ि after its letter
+    from hw.model.data import JOINED, OLD_DEVA_VOCAB
+    net.script = script
+    net.joined = vocab == len(VOCABS[script]) + 1 or (script == "devanagari" and vocab >= len(OLD_DEVA_VOCAB) + len(JOINED) + 1)
+    net.i_order = data.get("i_order", "first" if data.get("i_first") else "")  # older checkpoints read ि after its letter
     return net, {k: v for k, v in data.items() if k not in ("model", "optim")} | {"script": script}
 
 
@@ -144,7 +146,7 @@ def run(items: list[Item], ckpt: Path, cfg: Config, device: str, init: Path | No
     def state() -> dict:
         return {"model": net.state_dict(), "optim": opt.state_dict(), "step": step, "norm": norm,
                 "sizes": sizes, "best_val_loss": best, "bad": bad, "val_loss": val, "script": script,
-                "i_first": I_FIRST and script == "devanagari"}
+                "i_order": I_ORDER if script == "devanagari" else ""}
 
     chunks = _chunks(train_items, cfg.batch)
     t0, done = time.time(), step

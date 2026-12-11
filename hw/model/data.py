@@ -18,6 +18,10 @@ DEVA_VOCAB = " !\"'(),-./0123456789:;?" + "".join(
 JOINED = {"क्ष": "\ue000", "ज्ञ": "\ue001", "त्र": "\ue002", "श्र": "\ue003"}
 OLD_DEVA_VOCAB = DEVA_VOCAB
 DEVA_VOCAB += "".join(JOINED.values())
+# The ि hook: with i_order "split", ि is the stem before its akshara and I_HOOK the hook after it, the pen order
+# (2026-12-11: with ि alone before its akshara, model H dropped the hook in व्यक्ति and परिवार).
+I_HOOK = "\ue004"
+DEVA_VOCAB += I_HOOK
 # Model K (Kannada spec 2). The owner draws an akshara as: base letter, vowel sign, ottu, arkavattu (2026-12-10:
 # ಮತ್ತು is ತ, ು, then the ottu; ಪೂರ್ವ is ವ, then the arkavattu). Unicode stores the ottu and ರ್ first, so model K
 # reads each akshara in drawing order, with one token per ottu (an ottu is a shape of its own) and one for the arkavattu.
@@ -67,12 +71,13 @@ def kannada_spans(text: str) -> list[tuple[str, int, int]]:
     return out
 
 
-def spans(text: str, script: str = "roman", joined: bool = True, i_first: bool = False) -> list[tuple[str, int, int]]:
+def spans(text: str, script: str = "roman", joined: bool = True, i_order: str = "") -> list[tuple[str, int, int]]:
     """(token, start, end) in text: each joined letter (JOINED) is one token, every other character is one.
 
-    i_first: a ि token goes before its akshara (मि: ि, म), the order the pen draws it. The attention only moves
-    forward, so with ि after म a model cannot draw the ि stem first, as the owner, the fonts and the scans do: it
-    learned to leave out the stem or to share the stem before it (2026-12-11).
+    i_order "first": a ि token goes before its akshara (मि: ि, म), the order the pen draws the stem. The attention
+    only moves forward, so with ि after म a model cannot draw the ि stem first, as the owner, the fonts and the
+    scans do: it learned to leave out the stem or to share the stem before it (2026-12-11). i_order "split": ि
+    before the akshara for the stem, and I_HOOK in the place of ि for the hook (मि: ि, म, I_HOOK).
     """
     if script == "kannada":
         return kannada_spans(text)
@@ -81,7 +86,7 @@ def spans(text: str, script: str = "roman", joined: bool = True, i_first: bool =
         k = next((k for k in JOINED if text.startswith(k, i)), None) if script == "devanagari" and joined else None
         out.append((JOINED[k], i, i + len(k)) if k else (text[i], i, i + 1))
         i = out[-1][2]
-    if i_first and script == "devanagari":
+    if i_order and script == "devanagari":
         for j, (t, _, _) in enumerate(out):
             if t != "ि" or j == 0:
                 continue
@@ -92,18 +97,22 @@ def spans(text: str, script: str = "roman", joined: bool = True, i_first: bool =
                 k -= 2
                 if out[k][0] == "़" and k > 0:
                     k -= 1
-            out.insert(k, out.pop(j))
+            if i_order == "split":
+                out[j] = (I_HOOK, out[j][1], out[j][2])
+                out.insert(k, ("ि", out[j][1], out[j][2]))
+            else:
+                out.insert(k, out.pop(j))
     return out
 
 
-def encode(text: str, script: str = "roman", joined: bool = True, i_first: bool = False) -> np.ndarray:
+def encode(text: str, script: str = "roman", joined: bool = True, i_order: str = "") -> np.ndarray:
     """Token ids from 1; 0 is padding. joined=False: the ids of a model H from before JOINED."""
     vocab = VOCABS[script]
     bad = sorted({c for c in text if c not in vocab})
     if bad:
         model = {"roman": "model A", "devanagari": "model H"}.get(script, "model K")
         raise VocabError(f"{model} cannot write these characters: {' '.join(bad)}")
-    return np.array([vocab.index(t) + 1 for t, _, _ in spans(text, script, joined, i_first)], np.int64)
+    return np.array([vocab.index(t) + 1 for t, _, _ in spans(text, script, joined, i_order)], np.int64)
 
 
 @dataclass
