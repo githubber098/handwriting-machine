@@ -551,6 +551,8 @@ def cmd_model_train(a):
         cfg = replace(cfg, steps=HINDI_FINETUNE_STEPS)
     if a.steps:
         cfg = replace(cfg, steps=a.steps)
+    if a.no_early_stop:
+        cfg = replace(cfg, patience=None)
     if a.script == "kannada":
         items, ckpt, init = _kannada_stage(a)
     elif a.script == "devanagari":
@@ -577,6 +579,13 @@ def cmd_model_train(a):
             if len(items) < MIN_HINDI:
                 sys.exit(f"Error: {len(items)} Hindi samples. Write more on the iPad first (hw serve).")
             ckpt = MODEL / "devanagari.ckpt"
+            weak_file = MODEL / "weak-devanagari.json"
+            if a.weak_repeat > 1 and weak_file.exists():  # the owner's words with the letters model H gets wrong
+                from hw.units import units
+                bad = {u for f in json.loads(weak_file.read_text(encoding="utf-8")).get("feedback", []) for u in f["letters"]}
+                extra = [i for i in items if bad & set(units(i.text))]
+                items += extra * (a.weak_repeat - 1)
+                print(f"{len(extra)} words with a weak letter, {a.weak_repeat} times each")
         if a.stage in ("fonts", "self"):  # not the owner's words: the owner cuts the headline on purpose
             items = _covered(items)
         if a.stage == "self":  # the owner's words too, so the long stage learns their letter shapes (2026-12-10)
@@ -941,6 +950,8 @@ def main():
     c = md.add_parser("train", help="train model A; run the same command again to continue after a stop")
     c.add_argument("--stage", choices=["pretrain", "fonts", "self", "finetune"], required=True)
     c.add_argument("--steps", type=int, help="stop at this step (default: the stage's value)")
+    c.add_argument("--weak-repeat", type=int, default=1, help="Hindi finetune: owner words with a weak letter, N times")
+    c.add_argument("--no-early-stop", action="store_true", help="train to --steps; use the last checkpoint, not .best")
     c.add_argument("--init", type=Path, help="Hindi finetune: start from this checkpoint (default: self, then fonts, then cpar)")
     c.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="cpu",
                    help="cpu: the Apple GPU (mps) runs out of memory on an 8 GB Mac")

@@ -32,7 +32,7 @@ HEAD_MIN = 0.1  # pitch units: a headline piece is at least this wide (letters a
 HEAD_OVER = 0.05  # pitch units: a headline may stick out this far past the letters
 ABOVE_DEVA = {"े": 1, "ै": 2, "ो": 1, "ौ": 2, "ि": 1, "ी": 1, "ं": 1, "ँ": 1, "ॅ": 1, "ॉ": 1}  # marks over the headline
 POKE = 0.04  # pitch units: a stroke that rises this far over the headline is a mark over it
-BREAK_DEVA = set("थधभशषझअआ")  # the owner's headline breaks over these: from 798 of their words (2026-12-11)
+BREAK_DEVA = set("थधभशषझ")  # the owner's headline breaks over these: from 798 of their words; not अ, आ (owner, 2026-12-11)
 HEAD_BAND = 0.08  # pitch units: a flat piece this near the headline height is part of the headline
 STEM = 0.06  # pitch units: over a break letter, the headline still covers its right stem this wide
 # Upright stems per character in the owner's hand: a least-squares fit of the stems found in 1,000 of their words.
@@ -198,6 +198,8 @@ def close_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
     letters = [s for s in strokes if not _flat(s) and np.ptp(s, 0).max() >= MARK]  # a flat न is under MARK high
     if not flat or not letters:
         return strokes
+    y = strokes[max(flat, key=lambda i: np.ptp(strokes[i][:, 0]))][:, 1].mean()
+    flat = [i for i in flat if abs(strokes[i][:, 1].mean() - y) <= HEAD_BAND]  # not the bar of the ३ in आ
     x0, x1 = min(s[:, 0].min() for s in letters), max(s[:, 0].max() for s in letters)
     out = list(strokes)
     for side, x in ((0, x0), (1, x1)):
@@ -268,7 +270,10 @@ def join_headline(strokes: list[np.ndarray], gaps: list[tuple[float, float]] = (
     head = [s for s in flat if abs(s[:, 1].mean() - y) <= HEAD_BAND]
     rest = [s for s in strokes if not any(s is h for h in head)]
     pts = np.vstack(head)
-    x0, x1 = pts[:, 0].min(), pts[:, 0].max()
+    # The line runs over all the letters: a piece end can stop short, as at the ३ bar of आ (2026-12-11).
+    letters = [s for s in rest if np.ptp(s, 0).max() >= MARK]
+    x0 = min([pts[:, 0].min()] + [s[:, 0].min() for s in letters])
+    x1 = max([pts[:, 0].max()] + [s[:, 0].max() for s in letters])
     xs = np.append(np.arange(x0, x1, 0.01), x1)
     mid, y_mid = (x0 + x1) / 2, pts[:, 1].mean()
     if profile is None:  # a straight line through the pieces
