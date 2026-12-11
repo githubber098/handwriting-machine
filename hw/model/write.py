@@ -32,6 +32,9 @@ HEAD_MIN = 0.1  # pitch units: a headline piece is at least this wide (letters a
 HEAD_OVER = 0.05  # pitch units: a headline may stick out this far past the letters
 ABOVE_DEVA = {"े": 1, "ै": 2, "ो": 1, "ौ": 2, "ि": 1, "ी": 1, "ं": 1, "ँ": 1, "ॅ": 1, "ॉ": 1}  # marks over the headline
 POKE = 0.04  # pitch units: a stroke that rises this far over the headline is a mark over it
+BREAK_DEVA = set("थधभशषझअआ")  # the owner's headline breaks over these: from 798 of their words (2026-12-11)
+HEAD_BAND = 0.08  # pitch units: a flat piece this near the headline height is part of the headline
+STEM = 0.06  # pitch units: over a break letter, the headline still covers its right stem this wide
 HEAD_COVER = 0.75  # the headline covers at least this share of the letters' width; the owner rejects less (2026-12-06)
 SPELL_TRIES = 4  # model H writes a word again this many times at most if a character is skipped or repeated
 # Model H writes a word again until Apple Vision reads it exactly, at most this many times. 2026-12-05: OCR reads
@@ -210,6 +213,70 @@ def close_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
     return out
 
 
+def join_headline(strokes: list[np.ndarray], gaps: list[tuple[float, float]] = ()) -> list[np.ndarray]:
+    """Put one straight headline stroke in place of model H's headline pieces, with a gap over each (x0, x1).
+
+    Model H draws the headline in 2 or 3 pieces at different heights; the owner draws one line, last, and breaks
+    it only over letters such as ध and भ (2026-12-11: 60% of the owner's words have one headline stroke).
+    """
+    flat = [s for s in strokes if _flat(s)]
+    if not flat:
+        return strokes
+    y = max(flat, key=lambda s: np.ptp(s[:, 0]))[:, 1].mean()
+    head = [s for s in flat if abs(s[:, 1].mean() - y) <= HEAD_BAND]
+    rest = [s for s in strokes if not any(s is h for h in head)]
+    pts = np.vstack(head)
+    x0, x1 = pts[:, 0].min(), pts[:, 0].max()
+    slope, cut = np.polyfit(pts[:, 0], pts[:, 1], 1)
+    slope = float(np.clip(slope, -0.1, 0.1))
+    cut = float(pts[:, 1].mean() - slope * pts[:, 0].mean())
+    xs = np.append(np.arange(x0, x1, 0.01), x1)
+    keep = np.ones(len(xs), bool)
+    for a, b in gaps:
+        keep &= ~((xs > a) & (xs < b))
+    out = []
+    for run in np.split(np.arange(len(xs)), np.flatnonzero(np.diff(keep.astype(int))) + 1):
+        if keep[run[0]] and np.ptp(xs[run]) >= 0.02:
+            out.append(np.stack([xs[run], slope * xs[run] + cut], 1).astype(head[0].dtype))
+    return rest + out
+
+
+def break_gaps(off: np.ndarray, trace: list[int], word: str) -> list[tuple[float, float]]:
+    """The (x0, x1) to leave without headline over each break letter (BREAK_DEVA): all but its right stem.
+
+    trace gives the character of each point; headline points do not count, because the headline is redrawn.
+    """
+    if len(trace) != len(off):
+        return []
+    pts = np.cumsum(off[:, :2].astype(float), axis=0)
+    on_head = np.zeros(len(pts), bool)
+    for idx in np.split(np.arange(len(pts)), np.flatnonzero(off[:, 2] > 0.5) + 1):
+        if len(idx) > 1 and _flat(pts[idx]):
+            on_head[idx] = True
+    tr, gaps = np.array(trace), []
+    for c, ch in enumerate(word):
+        m = (tr == c) & ~on_head
+        if ch in BREAK_DEVA and m.sum() >= 3:
+            a, b = pts[m, 0].min(), pts[m, 0].max()
+            if b - a > STEM:
+                gaps.append((a - 0.01, b - STEM))
+    return gaps
+
+
+def stray_stem(strokes: list[np.ndarray], word: str) -> bool:
+    """True for a lone upright stem left of all letters in a word whose first akshara has no ि.
+
+    The owner rejected a परिवार and a परीक्षा that start with such a stem (2026-12-11).
+    """
+    from hw.units import units
+    letters = sorted((s for s in strokes if not _flat(s) and np.ptp(s, 0).max() >= MARK), key=lambda s: s[:, 0].min())
+    if len(letters) < 2 or "ि" in units(word)[0]:
+        return False
+    s = letters[0]
+    return (np.ptp(s[:, 0]) <= 0.04 and np.ptp(s[:, 1]) >= 0.15
+            and s[:, 0].max() + 0.02 < min(t[:, 0].min() for t in letters[1:]))
+
+
 def _flat(s: np.ndarray) -> bool:
     return np.ptp(s[:, 0]) >= HEAD_MIN and np.ptp(s[:, 1]) <= HEAD_FLAT * np.ptp(s[:, 0])
 
@@ -245,7 +312,7 @@ def extra_marks(strokes: list[np.ndarray], word: str) -> int:
 
 def looks_wrong(strokes: list[np.ndarray], word: str) -> bool:
     """True for the faults the owner rejects in a word that OCR reads: a short headline, or an extra mark over it."""
-    return headline_cover(strokes) < HEAD_COVER or extra_marks(strokes, word) > 0
+    return headline_cover(strokes) < HEAD_COVER or extra_marks(strokes, word) > 0 or stray_stem(strokes, word)
 
 
 def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
@@ -317,12 +384,14 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
             if ok:
                 break
         strokes = close_headline(drop_stray_dots(fit_headline(drop_next_word(from_offsets(off))), word, script))  # then marks left of it go
+        wrong = looks_wrong(strokes, word)  # before the join: its gaps would count as a short headline
+        strokes = join_headline(strokes, break_gaps(off, trace, word))
         if OCR_TRIES == 1:
             return strokes, not ok
         got = ocr_text(view(strokes) if view else draw(strokes, pitch_px=80))
         if got is None:  # no Apple Vision (not macOS): keep the first try
             return strokes, not ok
-        score = (_cer(unicodedata.normalize("NFD", word), got), looks_wrong(strokes, word), not ok)
+        score = (_cer(unicodedata.normalize("NFD", word), got), wrong, not ok)
         if best is None or score < best[0]:
             best = (score, strokes)
         if score[:2] == (0, False):

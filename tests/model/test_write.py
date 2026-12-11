@@ -321,3 +321,22 @@ def test_kannada_word_is_checked_in_token_order(monkeypatch):
     strokes, flawed = w.write_word(net, NORM, "ಮತ್ತು", 1.0, 0)
     assert flawed is False and strokes
     assert w.sheet_words(__import__("pathlib").Path("missing"), "kannada")[0] == "ಮನೆ"
+
+
+def test_join_headline_makes_one_line_with_gaps():
+    from hw.model.write import join_headline
+    letters = [np.array([[x, 0.0], [x, 0.3]]) for x in (0.0, 0.2, 0.4)]
+    pieces = [np.array([[0.0, 0.0], [0.15, 0.02]]), np.array([[0.12, -0.03], [0.3, -0.01]]), np.array([[0.28, 0.01], [0.4, 0.0]])]
+    out = join_headline(letters + pieces)
+    assert len(out) == 4 and out[-1][0, 0] == 0.0 and abs(out[-1][-1, 0] - 0.4) < 1e-6
+    out = join_headline(letters + pieces, [(0.1, 0.25)])
+    heads = out[3:]
+    assert len(heads) == 2 and heads[0][:, 0].max() <= 0.1 and heads[1][:, 0].min() >= 0.25
+
+
+def test_stray_stem_before_the_first_letter():
+    from hw.model.write import stray_stem
+    stem = np.array([[0.0, 0.0], [0.01, 0.25]])
+    pa = np.array([[0.1, 0.0], [0.2, 0.2], [0.25, 0.0], [0.25, 0.3]])
+    assert stray_stem([stem, pa], "परिवार") and not stray_stem([pa, pa + [0.2, 0]], "परिवार")
+    assert not stray_stem([stem, pa], "किताब")  # a ि stem comes first
