@@ -181,8 +181,8 @@ def run(items: list[Item], ckpt: Path, cfg: Config, device: str, init: Path | No
 
 
 def pick_device(items: list[Item], sizes: dict, batch: int = 16, script: str = "roman") -> str:
-    """The faster of cpu and mps for 5 real training steps. Small LSTM steps can be slower on mps."""
-    devices = ["cpu"] + (["mps"] if torch.backends.mps.is_available() else [])
+    """The fastest of cpu, mps and cuda for 5 real training steps. Small LSTM steps can be slower on mps."""
+    devices = ["cpu"] + (["mps"] if torch.backends.mps.is_available() else []) + (["cuda"] if torch.cuda.is_available() else [])
     chunks = _chunks(items, batch)
     norm, times = _norm(items), {}
     for d in devices:
@@ -196,6 +196,8 @@ def pick_device(items: list[Item], sizes: dict, batch: int = 16, script: str = "
             opt.zero_grad(); v.backward(); opt.step()
         if d == "mps":
             torch.mps.synchronize()
+        if d == "cuda":
+            torch.cuda.synchronize()
         times[d] = (time.time() - t0) / 5
         print(f"{d}: {times[d]:.2f} s per step")
     return min(times, key=times.get)
