@@ -213,7 +213,45 @@ def close_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
     return out
 
 
-def join_headline(strokes: list[np.ndarray], gaps: list[tuple[float, float]] = ()) -> list[np.ndarray]:
+_OWNER_HEADS = None
+
+
+def owner_heads(sessions: Path = Path(__file__).resolve().parents[2] / "data/sessions"):
+    """(profiles, gaps, gap share) from the owner's Hindi words, read once.
+
+    A profile is (u, wobble, slope) of a one-stroke headline: u from 0 to 1 along it, wobble the height off its
+    straight line. gaps are the widths of real breaks between headline pieces in words with a break letter, and
+    gap share the share of those words with a break (2026-12-11: 123 of 236, median width 0.16).
+    """
+    global _OWNER_HEADS
+    if _OWNER_HEADS is None:
+        from hw.sessions import load_sessions
+        profiles, gaps, n, with_gap = [], [], 0, 0
+        try:
+            samples = load_sessions(sessions) if sessions.exists() else []
+        except Exception:  # a bad session file must not stop writing: the plain line is used
+            samples = []
+        for x in samples:
+            if x.script != "devanagari" or x.kind != "word":
+                continue
+            st = [np.array([[p["x"], p["y"]] for p in s], float) / x.line_pitch for s in x.strokes if len(s) > 1]
+            f = sorted((s for s in st if _flat(s)), key=lambda s: s[:, 0].min())
+            if len(f) == 1:
+                h = f[0][np.argsort(f[0][:, 0])]
+                u = (h[:, 0] - h[0, 0]) / np.ptp(h[:, 0])
+                slope, cut = np.polyfit(h[:, 0], h[:, 1], 1)
+                profiles.append((u, h[:, 1] - (slope * h[:, 0] + cut), float(slope)))
+            if f and set(x.text) & BREAK_DEVA:
+                n += 1
+                g = [b[:, 0].min() - a[:, 0].max() for a, b in zip(f, f[1:])]
+                g = [v for v in g if v > 0]
+                with_gap += bool(g)
+                gaps += g
+        _OWNER_HEADS = (profiles, gaps, with_gap / n if n else 0.0)
+    return _OWNER_HEADS
+
+
+def join_headline(strokes: list[np.ndarray], gaps: list[tuple[float, float]] = (), profile=None) -> list[np.ndarray]:
     """Put one straight headline stroke in place of model H's headline pieces, with a gap over each (x0, x1).
 
     Model H draws the headline in 2 or 3 pieces at different heights; the owner draws one line, last, and breaks
@@ -227,22 +265,30 @@ def join_headline(strokes: list[np.ndarray], gaps: list[tuple[float, float]] = (
     rest = [s for s in strokes if not any(s is h for h in head)]
     pts = np.vstack(head)
     x0, x1 = pts[:, 0].min(), pts[:, 0].max()
-    slope, cut = np.polyfit(pts[:, 0], pts[:, 1], 1)
-    slope = float(np.clip(slope, -0.1, 0.1))
-    cut = float(pts[:, 1].mean() - slope * pts[:, 0].mean())
     xs = np.append(np.arange(x0, x1, 0.01), x1)
+    mid, y_mid = (x0 + x1) / 2, pts[:, 1].mean()
+    if profile is None:  # a straight line through the pieces
+        slope = float(np.clip(np.polyfit(pts[:, 0], pts[:, 1], 1)[0], -0.1, 0.1))
+        ys = y_mid + slope * (xs - mid)
+    else:  # one of the owner's headlines: its slope and wobble, not a ruler line (2026-12-11)
+        u, wobble, slope = profile
+        ys = y_mid + slope * (xs - mid) + np.interp((xs - x0) / max(x1 - x0, 1e-6), u, wobble)
     keep = np.ones(len(xs), bool)
-    for a, b in gaps:
-        keep &= ~((xs > a) & (xs < b))
+    for g0, g1 in gaps:
+        keep &= ~((xs > g0) & (xs < g1))
     out = []
     for run in np.split(np.arange(len(xs)), np.flatnonzero(np.diff(keep.astype(int))) + 1):
         if keep[run[0]] and np.ptp(xs[run]) >= 0.02:
-            out.append(np.stack([xs[run], slope * xs[run] + cut], 1).astype(head[0].dtype))
+            out.append(np.stack([xs[run], ys[run]], 1).astype(head[0].dtype))
     return rest + out
 
 
-def break_gaps(off: np.ndarray, trace: list[int], word: str) -> list[tuple[float, float]]:
-    """The (x0, x1) to leave without headline over each break letter (BREAK_DEVA): all but its right stem.
+def break_gaps(off: np.ndarray, trace: list[int], word: str, rng=None, widths=(), share: float = 1.0
+               ) -> list[tuple[float, float]]:
+    """The (x0, x1) to leave without headline over break letters (BREAK_DEVA), from the left of the letter.
+
+    With rng, a letter gets a gap at the owner's rate (share), as wide as one of the owner's gaps (widths), and
+    never over its right stem. Without rng, every break letter gets a gap over all but its right stem.
 
     trace gives the character of each point; headline points do not count, because the headline is redrawn.
     """
@@ -258,8 +304,10 @@ def break_gaps(off: np.ndarray, trace: list[int], word: str) -> list[tuple[float
         m = (tr == c) & ~on_head
         if ch in BREAK_DEVA and m.sum() >= 3:
             a, b = pts[m, 0].min(), pts[m, 0].max()
-            if b - a > STEM:
-                gaps.append((a - 0.01, b - STEM))
+            if b - a <= STEM or (rng is not None and rng.random() >= share):
+                continue
+            w = b - STEM - a if rng is None or not len(widths) else min(float(rng.choice(widths)), b - STEM - a)
+            gaps.append((a - 0.01, a + w))
     return gaps
 
 
@@ -385,7 +433,10 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
                 break
         strokes = close_headline(drop_stray_dots(fit_headline(drop_next_word(from_offsets(off))), word, script))  # then marks left of it go
         wrong = looks_wrong(strokes, word)  # before the join: its gaps would count as a short headline
-        strokes = join_headline(strokes, break_gaps(off, trace, word))
+        profiles, widths, share = owner_heads()
+        rng = np.random.default_rng(s)
+        profile = profiles[rng.integers(len(profiles))] if profiles else None
+        strokes = join_headline(strokes, break_gaps(off, trace, word, rng, widths, share), profile)
         if OCR_TRIES == 1:
             return strokes, not ok
         got = ocr_text(view(strokes) if view else draw(strokes, pitch_px=80))
