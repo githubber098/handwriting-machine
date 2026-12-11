@@ -822,8 +822,10 @@ def _label(word: str):
     import subprocess
     import cv2
     import numpy as np
+    kannada = any("\u0c80" <= c <= "\u0cff" for c in word)  # Kohinoor has no Kannada: it drew empty boxes
+    font = "/System/Library/Fonts/NotoSansKannada.ttc" if kannada else "/System/Library/Fonts/Kohinoor.ttc"
     png = subprocess.run(["hb-view", "--font-size=18", "--margin=2", "--foreground=5A5A5A", "--output-format=png",
-                          "-o", "/dev/stdout", "/System/Library/Fonts/Kohinoor.ttc", word], capture_output=True, check=True).stdout
+                          "-o", "/dev/stdout", font, word], capture_output=True, check=True).stdout
     return cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_GRAYSCALE)
 
 
