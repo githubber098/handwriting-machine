@@ -214,6 +214,7 @@ def test_hindi_word_is_written_again_until_ocr_reads_it(monkeypatch):
     reads = iter(["गर", "घ", "घर", "घर"])
     calls = []
     monkeypatch.setattr(w, "ocr_text", lambda img: calls.append(1) or next(reads))
+    monkeypatch.setattr(w, "looks_wrong", lambda strokes, word: False)  # an untrained net's shape faults are not tested here
     w.write_word(_hindi_net(), NORM, "घर", 1.0, 0)
     assert len(calls) == 3  # stops at the first exact read
 
@@ -340,3 +341,20 @@ def test_stray_stem_before_the_first_letter():
     pa = np.array([[0.1, 0.0], [0.2, 0.2], [0.25, 0.0], [0.25, 0.3]])
     assert stray_stem([stem, pa], "परिवार") and not stray_stem([pa, pa + [0.2, 0]], "परिवार")
     assert not stray_stem([stem, pa], "किताब")  # a ि stem comes first
+
+
+def test_stems_count_upright_runs_once():
+    from hw.model.write import stems
+    down_up = np.array([[0.0, 0.0], [0.0, 0.3], [0.005, 0.0]])  # down and back up the same stem
+    other = np.array([[0.2, 0.0], [0.2, 0.3]])
+    flat = np.array([[0.0, 0.0], [0.3, 0.0]])
+    assert len(stems([down_up, other, flat])) == 2
+
+
+def test_hook_fault_when_the_hook_ends_between_stems():
+    from hw.model.write import hook_fault
+    head = np.array([[0.0, 0.0], [0.4, 0.0]])
+    stems_ = [np.array([[x, 0.0], [x, 0.3]]) for x in (0.0, 0.2, 0.4)]
+    on = np.array([[0.0, -0.02], [0.05, -0.08], [0.1, -0.1], [0.15, -0.08], [0.2, -0.02]])  # from the ि stem over to the next stem
+    off = np.array([[0.1, -0.02], [0.12, -0.08], [0.15, -0.1], [0.18, -0.08], [0.2, -0.02]])  # starts halfway between stems
+    assert not hook_fault([head, *stems_, on], "मिल") and hook_fault([head, *stems_, off], "मिल")

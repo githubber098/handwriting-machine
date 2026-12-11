@@ -35,6 +35,10 @@ POKE = 0.04  # pitch units: a stroke that rises this far over the headline is a 
 BREAK_DEVA = set("थधभशषझअआ")  # the owner's headline breaks over these: from 798 of their words (2026-12-11)
 HEAD_BAND = 0.08  # pitch units: a flat piece this near the headline height is part of the headline
 STEM = 0.06  # pitch units: over a break letter, the headline still covers its right stem this wide
+# Upright stems per character in the owner's hand: a least-squares fit of the stems found in 1,000 of their words.
+# The count is noisy (95% of words within 1), so only a miss by more than STEM_SLACK is a fault (2026-12-11).
+STEM_WEIGHTS = {"ँ": -1.17, "ं": -0.06, "अ": 0.81, "आ": 2.04, "इ": 0.3, "ई": 0.11, "उ": -0.02, "ए": 0.93, "ऐ": 0.1, "ओ": 2.43, "क": 1.1, "ख": 1.51, "ग": 1.61, "घ": 1.18, "च": 1.01, "छ": 0.52, "ज": 1.08, "झ": 1.14, "ट": -0.05, "ठ": 0.73, "ड": 0.03, "ण": 0.94, "त": 0.89, "थ": 1.09, "द": -0.16, "ध": 0.87, "न": 1.06, "प": 1.06, "फ": 1.61, "ब": 1.16, "भ": 2.11, "म": 1.55, "य": 1.44, "र": 0.35, "ल": 1.06, "व": 1.12, "श": 1.34, "ष": 0.53, "स": 1.16, "ह": 0.07, "़": -0.16, "ा": 0.94, "ि": 0.88, "ी": 0.77, "ु": -1.45, "ू": -1.18, "ृ": -0.41, "े": 0.01, "ै": -0.68, "ो": 0.92, "ौ": 0.89, "्": -0.64}
+STEM_SLACK = 1.2  # flags 9.5% of the owner's own words
 HEAD_COVER = 0.75  # the headline covers at least this share of the letters' width; the owner rejects less (2026-12-06)
 SPELL_TRIES = 4  # model H writes a word again this many times at most if a character is skipped or repeated
 # Model H writes a word again until Apple Vision reads it exactly, at most this many times. 2026-12-05: OCR reads
@@ -275,7 +279,8 @@ def join_headline(strokes: list[np.ndarray], gaps: list[tuple[float, float]] = (
         ys = y_mid + slope * (xs - mid) + np.interp((xs - x0) / max(x1 - x0, 1e-6), u, wobble)
     keep = np.ones(len(xs), bool)
     for g0, g1 in gaps:
-        keep &= ~((xs > g0) & (xs < g1))
+        if g0 > x0 + 0.03:  # a gap at the start only cuts the line short: the owner rejected that in आधुनिक
+            keep &= ~((xs > g0) & (xs < g1))
     out = []
     for run in np.split(np.arange(len(xs)), np.flatnonzero(np.diff(keep.astype(int))) + 1):
         if keep[run[0]] and np.ptp(xs[run]) >= 0.02:
@@ -325,6 +330,62 @@ def stray_stem(strokes: list[np.ndarray], word: str) -> bool:
             and s[:, 0].max() + 0.02 < min(t[:, 0].min() for t in letters[1:]))
 
 
+def stems(strokes: list[np.ndarray]) -> list[float]:
+    """The x of each upright stem: a straight down or up run at least 55% of the word's body height.
+
+    A pen that goes down and back up the same stem gives one stem.
+    """
+    pts = np.vstack(strokes)
+    body = np.percentile(pts[:, 1], 90) - np.percentile(pts[:, 1], 10)
+    runs = []
+    for s in strokes:
+        d = np.diff(s, axis=0)
+        k = np.hypot(d[:, 0], d[:, 1]) > 1e-3  # repeated points have no direction
+        s, d = np.vstack([s[:1], s[1:][k]]), d[k]
+        up = np.abs(d[:, 1]) > 2 * np.abs(d[:, 0])
+        for run in np.split(np.arange(len(d)), np.flatnonzero(np.diff(up.astype(int))) + 1):
+            if len(run) and up[run[0]]:
+                seg = s[run[0]:run[-1] + 2]
+                if np.ptp(seg[:, 1]) >= 0.55 * body:
+                    runs.append((seg[:, 0].mean(), seg[:, 1].min(), seg[:, 1].max()))
+    out = []
+    for r in sorted(runs):
+        if out and abs(r[0] - out[-1][0]) < 0.1 * body and r[1] < out[-1][2] and r[2] > out[-1][1]:
+            o = out[-1]
+            out[-1] = ((o[0] + r[0]) / 2, min(o[1], r[1]), max(o[2], r[2]))
+        else:
+            out.append(r)
+    return [r[0] for r in out]
+
+
+def stem_fault(strokes: list[np.ndarray], word: str) -> bool:
+    """True when the try has clearly more or fewer stems than the owner writes in the word (विकास, महिला)."""
+    return abs(len(stems(strokes)) - sum(STEM_WEIGHTS.get(c, 0) for c in word)) > STEM_SLACK
+
+
+def hook_fault(strokes: list[np.ndarray], word: str) -> bool:
+    """True when a ि hook does not come down onto a stem.
+
+    The owner's rule (2026-12-11): the left end of the hook is nearer its stem than half the gap from that stem to
+    the next stem. 96% of the owner's own ि words pass.
+    """
+    k = word.count("ि")
+    flat = [s for s in strokes if _flat(s)]
+    xs = stems(strokes)
+    if not k or not flat or len(xs) < 2:
+        return False
+    top = max(flat, key=lambda s: np.ptp(s[:, 0]))[:, 1].mean()
+    good = 0
+    for s in strokes:
+        above = s[s[:, 1] < top - 0.01]
+        if _flat(s) or len(above) < 3 or top - s[:, 1].min() < POKE:
+            continue
+        left = above[np.argmin(above[:, 0]), 0]
+        j = int(np.argmin([abs(x - left) for x in xs]))
+        good += abs(left - xs[j]) < min(abs(xs[j] - x) for i, x in enumerate(xs) if i != j) / 2
+    return good < k
+
+
 def _flat(s: np.ndarray) -> bool:
     return np.ptp(s[:, 0]) >= HEAD_MIN and np.ptp(s[:, 1]) <= HEAD_FLAT * np.ptp(s[:, 0])
 
@@ -360,7 +421,8 @@ def extra_marks(strokes: list[np.ndarray], word: str) -> int:
 
 def looks_wrong(strokes: list[np.ndarray], word: str) -> bool:
     """True for the faults the owner rejects in a word that OCR reads: a short headline, or an extra mark over it."""
-    return headline_cover(strokes) < HEAD_COVER or extra_marks(strokes, word) > 0 or stray_stem(strokes, word)
+    return (headline_cover(strokes) < HEAD_COVER or extra_marks(strokes, word) > 0 or stray_stem(strokes, word)
+            or stem_fault(strokes, word) or hook_fault(strokes, word))
 
 
 def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
