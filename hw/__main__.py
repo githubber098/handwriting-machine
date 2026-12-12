@@ -601,7 +601,7 @@ def cmd_model_train(a):
             if own:
                 items += own * max(1, round(OWNER_SHARE * len(items) / len(own)))
         init = MODEL / "finetune.best.ckpt"
-        if not init.exists():
+        if not init.exists() and not a.init:  # --init alone is enough, as on Kaggle (2026-12-12)
             sys.exit("Error: data/model/finetune.best.ckpt is missing. Model H starts from model A: train it first.")
         if a.stage == "finetune" and (MODEL / "devanagari-cpar.best.ckpt").exists():
             init = MODEL / "devanagari-cpar.best.ckpt"  # validation 0.39 against 0.92 from model A (2026-12-02)
