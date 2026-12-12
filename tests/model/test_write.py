@@ -358,3 +358,13 @@ def test_hook_fault_when_the_hook_ends_between_stems():
     on = np.array([[0.0, -0.02], [0.05, -0.08], [0.1, -0.1], [0.15, -0.08], [0.2, -0.02]])  # from the ि stem over to the next stem
     off = np.array([[0.1, -0.02], [0.12, -0.08], [0.15, -0.1], [0.18, -0.08], [0.2, -0.02]])  # starts halfway between stems
     assert not hook_fault([head, *stems_, on], "मिल") and hook_fault([head, *stems_, off], "मिल")
+
+
+def test_la_fault_when_the_humps_stay_low():
+    from hw.model.write import la_fault
+    head = np.array([[0.0, 0.0], [0.4, 0.0]])
+    stem = np.array([[0.25, 0.0], [0.25, 0.3]])
+    tall = np.array([[0.02, 0.2], [0.07, 0.12], [0.12, 0.25], [0.17, 0.12], [0.22, 0.2]])  # humps reach 0.6 of the way up
+    low = np.array([[0.02, 0.3], [0.07, 0.26], [0.12, 0.3], [0.17, 0.26], [0.22, 0.3]])  # flat enough to look like a headline
+    assert not la_fault([head, tall, stem], "लहर") and la_fault([head, low, stem], "लहर")
+    assert not la_fault([head, low, stem], "कमल")  # only a word-start ल is checked

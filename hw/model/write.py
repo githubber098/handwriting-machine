@@ -36,6 +36,7 @@ BREAK_DEVA = set("थधभशषझ")  # the owner's headline breaks over these
 HEAD_TILT = 0.5  # share of the owner's headline slope: the full slope over level letters looked random (2026-12-12)
 HEAD_DEPTH = 0.3  # pitch units: headline to baseline, the median of model H's Hindi words (2026-12-12)
 HEAD_BAND = 0.08  # pitch units: a flat piece this near the headline height is part of the headline
+LA_REACH = 0.27  # the humps of a word-start ल reach this share of the way up to the headline: 95% of the owner's do (2026-12-12)
 STEM = 0.06  # pitch units: over a break letter, the headline still covers its right stem this wide
 # Upright stems per character in the owner's hand: a least-squares fit of the stems found in 1,000 of their words.
 # The count is noisy (95% of words within 1), so only a miss by more than STEM_SLACK is a fault (2026-12-11).
@@ -406,6 +407,27 @@ def hook_fault(strokes: list[np.ndarray], word: str) -> bool:
     return good < k
 
 
+def la_fault(strokes: list[np.ndarray], word: str) -> bool:
+    """True when the humps of a word-start ल stay low: the ink left of the ल stem does not reach LA_REACH.
+
+    The owner's ल humps reach 0.38 of the way from the baseline to the headline (median of 28 words); half of
+    joined7's tries reach less than 0.29, and some are so low that they count as a headline piece (2026-12-12).
+    """
+    flat = [s for s in strokes if _flat(s)]
+    if not word.startswith("ल") or not flat:
+        return False
+    top = max(flat, key=lambda s: np.ptp(s[:, 0]))[:, 1].mean()
+    ink = [s for s in strokes if np.ptp(s, 0).max() >= MARK and not (_flat(s) and abs(s[:, 1].mean() - top) <= HEAD_BAND)]
+    xs, k = stems(strokes), int(word.startswith("लि"))  # ि: the first stem is the ि stem, left of the ल
+    if not ink or len(xs) <= k:
+        return False
+    pts = np.vstack(ink)
+    base = np.percentile(pts[:, 1], 95)
+    left = xs[k - 1] + 0.02 if k else -np.inf
+    hump = pts[(pts[:, 0] > left) & (pts[:, 0] < xs[k] - 0.015) & (pts[:, 1] > top + 0.01)]
+    return len(hump) >= 5 and (base - hump[:, 1].min()) < LA_REACH * (base - top)
+
+
 def _flat(s: np.ndarray) -> bool:
     return np.ptp(s[:, 0]) >= HEAD_MIN and np.ptp(s[:, 1]) <= HEAD_FLAT * np.ptp(s[:, 0])
 
@@ -440,9 +462,9 @@ def extra_marks(strokes: list[np.ndarray], word: str) -> int:
 
 
 def looks_wrong(strokes: list[np.ndarray], word: str) -> bool:
-    """True for the faults the owner rejects in a word that OCR reads: a short headline, or an extra mark over it."""
+    """True for the faults the owner rejects in a word that OCR reads: a short headline, an extra mark, low ल humps."""
     return (headline_cover(strokes) < HEAD_COVER or extra_marks(strokes, word) > 0 or stray_stem(strokes, word)
-            or stem_fault(strokes, word) or hook_fault(strokes, word))
+            or stem_fault(strokes, word) or hook_fault(strokes, word) or la_fault(strokes, word))
 
 
 def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
@@ -522,6 +544,7 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
         rng = np.random.default_rng(s)
         profile = profiles[rng.integers(len(profiles))] if profiles else None
         strokes = join_headline(strokes, break_gaps(off, trace, word, rng, widths, share), profile)
+        wrong = wrong or la_fault(strokes, word)  # the join moves the headline: check the ल the page shows
         if OCR_TRIES == 1:
             return strokes, not ok
         got = ocr_text(view(strokes) if view else draw(strokes, pitch_px=80))
