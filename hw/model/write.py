@@ -161,6 +161,11 @@ def fit_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
     letters = [s for s, f in zip(strokes, flat) if not f and np.ptp(s[:, 1]) >= MARK]  # a tick or a dash is no letter
     if not letters:
         return strokes
+    # A flat stroke low in the word is a letter part, not a headline piece: the hump of the owner's ल. Cut as a
+    # loose headline piece, it left a word-first ल as a lone stem (owner, sheet_joined9, 2026-12-12).
+    top = float(np.median([s[:, 1].min() for s in letters]))
+    flat = [f and abs(s[:, 1].mean() - top) <= HEAD_BAND for s, f in zip(strokes, flat)]
+    letters += [s for s, f in zip(strokes, flat) if _flat(s) and not f]
     x0, x1 = min(s[:, 0].min() for s in letters), max(s[:, 0].max() for s in letters)
     out, heads, loose = [], [], []
     for s, f in zip(strokes, flat):
@@ -200,6 +205,7 @@ def close_headline(strokes: list[np.ndarray]) -> list[np.ndarray]:
         return strokes
     y = strokes[max(flat, key=lambda i: np.ptp(strokes[i][:, 0]))][:, 1].mean()
     flat = [i for i in flat if abs(strokes[i][:, 1].mean() - y) <= HEAD_BAND]  # not the bar of the ३ in आ
+    letters += [s for i, s in enumerate(strokes) if _flat(s) and i not in flat]  # the low hump of ल: the line covers it
     x0, x1 = min(s[:, 0].min() for s in letters), max(s[:, 0].max() for s in letters)
     out = list(strokes)
     for side, x in ((0, x0), (1, x1)):

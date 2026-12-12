@@ -857,7 +857,8 @@ def cmd_model_sheet(a):
     net, meta = _writer(a, a.script)
     imgs, limit = [], 0
     noted = noted_words(a.script)
-    for word in (noted + [w for w in sheet_words(a.sessions, a.script) if w not in noted])[:max(20, len(noted))]:
+    todo = a.words or (noted + [w for w in sheet_words(a.sessions, a.script) if w not in noted])[:max(20, len(noted))]
+    for word in todo:
         tries = []
         for seed in range(max(3, a.best)):
             words = write_line(net, meta["norm"], word, a.bias, seed, style)
@@ -1027,6 +1028,7 @@ def main():
     c.add_argument("--out", type=Path, default=MODEL / "sheet.png")
     c.add_argument("--sessions", type=Path, default=ROOT / "data/sessions")
     c.add_argument("--best", type=int, default=0, help="write N tries per word and show the 3 that OCR reads best (Hindi only)")
+    c.add_argument("--words", nargs="+", help="write these words, not the notes and the check words")
     c.set_defaults(f=cmd_model_sheet)
     c = md.add_parser("calibrate", help="match the model's letter size and slant to the notebook")
     c.add_argument("--script", choices=["roman", "devanagari", "kannada"], default="roman")
