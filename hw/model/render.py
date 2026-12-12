@@ -72,7 +72,11 @@ def load_style(stats: Path, calibration: Path, script: str = "roman") -> Style:
     cal = json.loads(Path(calibration).read_text()) if Path(calibration).exists() else {}
     widths = _middle(r["thickness"])
     # Word gaps are the full notebook gaps (owner, 2026-11-27); they were 60% before the blind test.
-    return Style(widths * PEN / np.median(widths), _middle(r["gap"]), _middle(r["baseline_offset"]),
+    offsets = _middle(r["baseline_offset"])
+    if script == "devanagari":  # the middle half: the 5-95% range moved words a letter height off the line (2026-12-12)
+        lo, hi = np.percentile(offsets, [25, 75])
+        offsets = offsets[(offsets >= lo) & (offsets <= hi)]
+    return Style(widths * PEN / np.median(widths), _middle(r["gap"]), offsets,
                  tuple(r["ink_bgr"]), float(r["ink_sd"]), cal.get("x_scale", 1.0), cal.get("shear_deg", 0.0),
                  _text_starts(r["left_margin"]), _middle(r["right_end"]),
                  _middle(r["drift_slope"]), float(r["strike_rate"]), dict(r["strike_shapes"]))

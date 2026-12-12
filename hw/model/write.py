@@ -33,6 +33,8 @@ HEAD_OVER = 0.05  # pitch units: a headline may stick out this far past the lett
 ABOVE_DEVA = {"े": 1, "ै": 2, "ो": 1, "ौ": 2, "ि": 1, "ी": 1, "ं": 1, "ँ": 1, "ॅ": 1, "ॉ": 1}  # marks over the headline
 POKE = 0.04  # pitch units: a stroke that rises this far over the headline is a mark over it
 BREAK_DEVA = set("थधभशषझ")  # the owner's headline breaks over these: from 798 of their words; not अ, आ (owner, 2026-12-11)
+HEAD_TILT = 0.5  # share of the owner's headline slope: the full slope over level letters looked random (2026-12-12)
+HEAD_DEPTH = 0.3  # pitch units: headline to baseline, the median of model H's Hindi words (2026-12-12)
 HEAD_BAND = 0.08  # pitch units: a flat piece this near the headline height is part of the headline
 STEM = 0.06  # pitch units: over a break letter, the headline still covers its right stem this wide
 # Upright stems per character in the owner's hand: a least-squares fit of the stems found in 1,000 of their words.
@@ -292,6 +294,7 @@ def join_headline(strokes: list[np.ndarray], gaps: list[tuple[float, float]] = (
         ys = y_mid + slope * (xs - mid)
     else:  # one of the owner's headlines: its slope and wobble, not a ruler line (2026-12-11)
         u, wobble, slope = profile
+        slope *= HEAD_TILT
         ys = y_mid + slope * (xs - mid) + np.interp((xs - x0) / max(x1 - x0, 1e-6), u, wobble)
     keep = np.ones(len(xs), bool)
     for g0, g1 in gaps:
@@ -571,7 +574,15 @@ def make_word(net, norm: list[float], word: str, bias: float, seed: int | None, 
 
     def place(strokes):
         strokes = shear([s * style.x_scale * size for s in strokes], slant)
-        shift = np.array([-np.concatenate(strokes)[:, 0].min(), -word_baseline(strokes)])
+        flat = [s for s in strokes if _flat(s)]
+        if getattr(net, "script", "roman") == "devanagari" and flat:
+            # The baseline from the headline: the ink estimate moved Hindi words 0.24 up and down, and the owner
+            # never writes a word that far off the line (लगभग, 2026-12-12).
+            y = max(flat, key=lambda s: np.ptp(s[:, 0]))[:, 1].mean()
+            base = float(np.mean([s[:, 1].mean() for s in flat if abs(s[:, 1].mean() - y) <= HEAD_BAND])) + HEAD_DEPTH * size
+        else:
+            base = word_baseline(strokes)
+        shift = np.array([-np.concatenate(strokes)[:, 0].min(), -base])
         return [s + shift for s in strokes]
 
     def view(strokes):  # the word as the page draws it, for the OCR check
