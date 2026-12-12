@@ -556,6 +556,8 @@ def cmd_model_train(a):
         cfg = replace(cfg, steps=a.steps)
     if a.no_early_stop:
         cfg = replace(cfg, patience=None)
+    if a.lr:
+        cfg = replace(cfg, lr=a.lr)
     if a.script == "kannada":
         items, ckpt, init = _kannada_stage(a)
     elif a.script == "devanagari":
@@ -956,6 +958,7 @@ def main():
     c = md.add_parser("train", help="train model A; run the same command again to continue after a stop")
     c.add_argument("--stage", choices=["pretrain", "fonts", "self", "finetune"], required=True)
     c.add_argument("--steps", type=int, help="stop at this step (default: the stage's value)")
+    c.add_argument("--lr", type=float, help="learning rate (default: the stage's own)")
     c.add_argument("--weak-repeat", type=int, default=1, help="Hindi finetune: owner words with a weak letter, N times")
     c.add_argument("--no-early-stop", action="store_true", help="train to --steps; use the last checkpoint, not .best")
     c.add_argument("--init", type=Path, help="Hindi finetune: start from this checkpoint (default: self, then fonts, then cpar)")
