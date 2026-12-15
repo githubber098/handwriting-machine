@@ -465,6 +465,9 @@ TRACE_COVER = 0.5  # 3% of the owner's words have a headline over less than half
 
 HINDI_FINETUNE_STEPS = 10_000  # 3,000 stopped while validation still got better (2026-12-10); early stop ends it
 OWNER_SHARE = 0.25  # the owner's words, repeated, are about this share of the self stage's words
+# Model K long stage: the owner's words repeated to about as many items as the rest, so about half. With 0.25 and
+# the font words in, sheet 4 and 4b had a font look (owner, 2026-12-15).
+KAN_OWNER_SHARE = 1.0
 
 
 def _covered(items):
@@ -492,15 +495,16 @@ def _kannada_stage(a):
         init = need(a.init or MODEL / "devanagari.best.ckpt", "Model K starts from model H (owner, 2026-12-10).")
         return items, MODEL / "kannada-c74.ckpt", init
     if a.stage == "fonts":
-        items = npz_items(need(MODEL / "kannada-fonts.npz", f"{prep} fonts"))
-        items += npz_items(need(MODEL / "kannada-iiit.npz", f"{prep} iiit"))
+        items = npz_items(need(MODEL / "kannada-iiit.npz", f"{prep} iiit"))
+        if (MODEL / "kannada-fonts.npz").exists():  # left out from run 5: the font words gave a font look (2026-12-15)
+            items += npz_items(MODEL / "kannada-fonts.npz")
         if (MODEL / "kannada-c74.npz").exists():  # the real pen order, so the traced data does not replace it
             items += npz_items(MODEL / "kannada-c74.npz")
         # and the owner's words: without them the long stage learned letters from the scans and fonts, such as a
         # loop in ನ that the owner does not draw (owner, sheet 1, 2026-12-11)
         own = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
         if own:
-            items += own * max(1, round(OWNER_SHARE * len(items) / len(own)))
+            items += own * max(1, round(KAN_OWNER_SHARE * len(items) / len(own)))
         init = a.init or need(MODEL / "kannada-c74.best.ckpt", "Run the kannada pretrain stage first.")
         return items, MODEL / "kannada-fonts.ckpt", init
     items = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
