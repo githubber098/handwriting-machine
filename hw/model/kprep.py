@@ -167,14 +167,15 @@ def jitter(strokes: list[np.ndarray], rng: np.random.Generator) -> list[np.ndarr
 
 
 def drop_specks(strokes: list[np.ndarray]) -> list[np.ndarray]:
-    """The strokes without specks: a short stroke far from all other ink, such as scan dirt in an IIIT trace."""
+    """The strokes without specks: a stroke far from all other ink and shorter than the word is high, such as scan
+    dirt or the dash of a ruled line in an IIIT trace (8% of the scan traces had such a dash, 2026-12-16)."""
     pts = np.concatenate(strokes)
     lo, hi = np.percentile(pts[:, 1], [10, 90])
     h = max(hi - lo, 1e-6)
     keep = []
     for i, s in enumerate(strokes):
         rest = [o for j, o in enumerate(strokes) if j != i]
-        short = np.ptp(s, 0).max() < 0.3 * h
+        short = np.ptp(s, 0).max() < 0.8 * h
         if short and rest:
             gap = np.sqrt(((s[:, None, :] - np.concatenate(rest)[None, :, :]) ** 2).sum(-1)).min()
             if gap > 0.6 * h:
@@ -188,3 +189,24 @@ def remade(items: list, fn) -> list:
     from hw.model.data import Item
     from hw.model.strokes import from_offsets
     return [Item(i.text, to_offsets(fn(from_offsets(i.offsets))), i.key) for i in items]
+
+
+def _shape(item, fonts):
+    from hw.model.kshape import distance
+    from hw.model.strokes import from_offsets
+    return distance(from_offsets(item.offsets), item.text, fonts)
+
+
+def clean_iiit(src: Path, out: Path, fonts: list[Path], limit: float, workers: int | None = None) -> dict:
+    """The scan traces without specks, and only those that look like their word in a font at least as much as the
+    owner's words do (kshape distance at most limit). 68% were worse than the owner's 80th percentile: many ottu
+    words were knots of strokes, and the ottus model K learned from them were hard to read (owner, 2026-12-16)."""
+    from hw.model.brush import items as npz_items
+    from hw.model.fontwords import save
+    its = remade(npz_items(src), drop_specks)
+    with Pool(workers) as pool:
+        ds = pool.map(partial(_shape, fonts=fonts), its, chunksize=64)
+    keep = [(i.text, i.offsets, i.key) for i, d in zip(its, ds) if d <= limit]
+    with np.load(src) as f:
+        save(keep, out, float(f["scale"]))
+    return {"words": len(keep), "dropped": len(its) - len(keep)}

@@ -469,6 +469,7 @@ OWNER_SHARE = 0.25  # the owner's words, repeated, are about this share of the s
 # model K 557: at model H's share of 0.25 each word came 230 times, and model K learned the words by heart (run 6,
 # 2026-12-16: finetune validation from -1.98 to +3.53; model H's goes from -1.15 to -0.90; run 7 with 57: -1.27 to -0.60).
 KAN_OWNER_VIEWS = 50
+KAN_TRACE_KEEP = 99  # percentile of the owner's shape distances: scan traces worse than this are knots of strokes
 KAN_STEPS_PER_WORD = 3  # finetune steps per owner word: model H has 4,000 steps for 1,290 words
 
 
@@ -499,7 +500,8 @@ def _kannada_stage(a):
     if a.stage == "fonts":
         import numpy as np
         from hw.model.kprep import drop_specks, jitter, remade
-        items = remade(npz_items(need(MODEL / "kannada-iiit.npz", f"{prep} iiit")), drop_specks)  # 16% had scan dirt
+        clean = MODEL / "kannada-iiit-clean.npz"  # specks dropped, and only traces that look like their word
+        items = npz_items(clean) if clean.exists() else remade(npz_items(need(MODEL / "kannada-iiit.npz", f"{prep} iiit")), drop_specks)
         if (MODEL / "kannada-fonts.npz").exists():  # each akshara a little different: no font look (2026-12-15)
             rng = np.random.default_rng(0)
             items += remade(npz_items(MODEL / "kannada-fonts.npz"), lambda s: jitter(s, rng))
@@ -547,6 +549,15 @@ def cmd_model_prep_kannada(a):
     h, step = owner_scale(items)
     if a.what == "c74":
         r = kprep.prep_chars74k(a.chars74k / "Kannada/Hnd/Trj", a.chars74k / "labels.json", MODEL / "kannada-c74.npz", h, step)
+    elif a.what == "iiit-clean":  # after iiit: the traces that look like their word as much as the owner's words do
+        import numpy as np
+        from hw.model import kshape
+        from hw.model.strokes import from_offsets
+        fonts = sorted((ROOT / "data/fonts/kannada").glob("*.ttf"))
+        own = [(from_offsets(i.offsets), i.text) for i in items if " " not in i.text.strip()]
+        lim = float(np.percentile([kshape.distance(s, w, fonts) for s, w in own], KAN_TRACE_KEEP))
+        print(f"shape limit {lim:.2f} (the owner's {KAN_TRACE_KEEP}th percentile)")
+        r = kprep.clean_iiit(MODEL / "kannada-iiit.npz", MODEL / "kannada-iiit-clean.npz", fonts, lim, a.workers)
     elif a.what == "iiit":
         r = kprep.prep_iiit(a.iiit, MODEL / "kannada-iiit.npz", h, step, a.workers, a.limit)
     else:
@@ -990,7 +1001,7 @@ def main():
                         "finetune = on your samples. kannada: pretrain = model H on Chars74K aksharas")
     c.set_defaults(f=cmd_model_train)
     c = md.add_parser("prep-kannada", help="model K data: Chars74K aksharas, traced IIIT scans, or traced font words")
-    c.add_argument("what", choices=["c74", "iiit", "fonts"])
+    c.add_argument("what", choices=["c74", "iiit", "iiit-clean", "fonts"])
     c.add_argument("--chars74k", type=Path, default=ROOT / "data/chars74k")
     c.add_argument("--iiit", type=Path, default=ROOT / "data/iiit-kannada/kannada")
     c.add_argument("--fonts", type=Path, default=ROOT / "data/fonts/kannada")

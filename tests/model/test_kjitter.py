@@ -17,3 +17,11 @@ def test_drop_specks_drops_far_dot_only():
     far = np.array([[9.0, 5.0], [9.1, 5.0]])
     out = drop_specks([body, near, far])
     assert len(out) == 2 and out[1] is near
+
+
+def test_drop_specks_drops_a_far_dash_but_keeps_a_far_letter():
+    body = np.column_stack([np.linspace(0, 3, 30), np.sin(np.linspace(0, 6, 30))])
+    dash = np.array([[-3.0, -3.0], [-1.6, -3.0]])  # a ruled-line dash: far, and shorter than the word is high
+    big = np.column_stack([np.linspace(6, 9, 30), np.sin(np.linspace(0, 6, 30))])  # a letter after a wide gap
+    out = drop_specks([body, dash, big])
+    assert len(out) == 2 and out[1] is big
