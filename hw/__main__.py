@@ -469,6 +469,7 @@ OWNER_SHARE = 0.25  # the owner's words, repeated, are about this share of the s
 # model K 557: at model H's share of 0.25 each word came 230 times, and model K learned the words by heart (run 6,
 # 2026-12-16: finetune validation from -1.98 to +3.53; model H's goes from -1.15 to -0.90; run 7 with 57: -1.27 to -0.60).
 KAN_OWNER_VIEWS = 50
+KAN_FONT_NEED = 30  # samples of each akshara in the scans and the owner's words before font words fill in
 KAN_TRACE_KEEP = 99  # percentile of the owner's shape distances: scan traces worse than this are knots of strokes
 KAN_STEPS_PER_WORD = 3  # finetune steps per owner word: model H has 4,000 steps for 1,290 words
 
@@ -502,14 +503,17 @@ def _kannada_stage(a):
         from hw.model.kprep import drop_specks, jitter, remade
         clean = MODEL / "kannada-iiit-clean.npz"  # specks dropped, and only traces that look like their word
         items = npz_items(clean) if clean.exists() else remade(npz_items(need(MODEL / "kannada-iiit.npz", f"{prep} iiit")), drop_specks)
-        if (MODEL / "kannada-fonts.npz").exists():  # each akshara a little different: no font look (2026-12-15)
-            rng = np.random.default_rng(0)
-            items += remade(npz_items(MODEL / "kannada-fonts.npz"), lambda s: jitter(s, rng))
-        if (MODEL / "kannada-c74.npz").exists():  # the real pen order, so the traced data does not replace it
+        own = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
+        if (MODEL / "kannada-c74.npz").exists():
             items += npz_items(MODEL / "kannada-c74.npz")
+        if (MODEL / "kannada-fonts.npz").exists():  # only for seldom aksharas, each akshara a little different
+            from hw.model.kprep import rare_cover
+            rng = np.random.default_rng(0)
+            fonts = rare_cover(npz_items(MODEL / "kannada-fonts.npz"), items + own, KAN_FONT_NEED)
+            print(f"{len(fonts)} font words for seldom aksharas")
+            items += remade(fonts, lambda s: jitter(s, rng))
         # and the owner's words: without them the long stage learned letters from the scans and fonts, such as a
         # loop in ನ that the owner does not draw (owner, sheet 1, 2026-12-11)
-        own = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
         if own:
             from hw.model.train import FONTS
             share = min(0.5, KAN_OWNER_VIEWS * len(own) / ((a.steps or FONTS.steps) * FONTS.batch))  # of all items

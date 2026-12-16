@@ -161,8 +161,7 @@ def jitter(strokes: list[np.ndarray], rng: np.random.Generator) -> list[np.ndarr
     for s in strokes:
         x, y = s[:, 0], s[:, 1] - mid
         k, b, t = (np.interp(x, knots, v) for v in (size, lift, slant))
-        wob = np.cumsum(rng.normal(0, 0.006 * h, (len(s), 2)), 0)  # a slow pen wobble, not dots
-        out.append(np.column_stack([x + t * y * k, mid + y * k + b * h]) + wob - wob.mean(0))
+        out.append(np.column_stack([x + t * y * k, mid + y * k + b * h]))  # no pen wobble: it made words shaky (owner, run 8)
     return out
 
 
@@ -210,3 +209,20 @@ def clean_iiit(src: Path, out: Path, fonts: list[Path], limit: float, workers: i
     with np.load(src) as f:
         save(keep, out, float(f["scale"]))
     return {"words": len(keep), "dropped": len(its) - len(keep)}
+
+
+def rare_cover(fonts: list, others: list, need: int) -> list:
+    """The font items needed so that each akshara (hw.units) has about `need` samples with the others.
+
+    Model K's fonts are print fonts (model H's are handwriting fonts such as Kalam), and with all 25,000 font words
+    model K wrote print shapes (owner, runs 4 to 8). So font words only fill in the aksharas the scans and the
+    owner's words seldom have."""
+    from hw.units import units
+    count = Counter(u for i in others for u in set(units(i.text)))
+    keep = []
+    for i in fonts:
+        us = set(units(i.text))
+        if any(count[u] < need for u in us):
+            keep.append(i)
+            count.update(us)
+    return keep
