@@ -319,6 +319,7 @@ def test_kannada_word_is_checked_in_token_order(monkeypatch):
         trace.extend(next(traces))
         return real(*a, **k)
     monkeypatch.setattr(w, "generate", fake)
+    monkeypatch.setattr(w, "kannada_shape", lambda: (float("inf"), ()))  # no shape check: no real files in tests
     strokes, flawed = w.write_word(net, NORM, "ಮತ್ತು", 1.0, 0)
     assert flawed is False and strokes
     assert w.sheet_words(__import__("pathlib").Path("missing"), "kannada")[0] == "ಮನೆ"
@@ -368,3 +369,24 @@ def test_la_fault_when_the_humps_stay_low():
     low = np.array([[0.02, 0.3], [0.07, 0.26], [0.12, 0.3], [0.17, 0.26], [0.22, 0.3]])  # flat enough to look like a headline
     assert not la_fault([head, tall, stem], "लहर") and la_fault([head, low, stem], "लहर")
     assert not la_fault([head, low, stem], "कमल")  # only a word-start ल is checked
+
+
+def test_kannada_word_is_written_again_until_its_shape_passes(monkeypatch):
+    import hw.model.kshape as ks
+    import hw.model.write as w
+    from hw.model.data import VOCABS
+    torch.manual_seed(0)
+    net = Synthesis(len(VOCABS["kannada"]) + 1, hidden=8, k=2, m=2)
+    net.script = "kannada"
+    real, n = w.generate, []
+
+    def fake(*a, trace=None, **k):
+        trace.extend([0, 1, 2, 3])
+        n.append(1)
+        return real(*a, **k)
+    dist = iter([5.0, 4.0, 1.0, 0.5])
+    monkeypatch.setattr(w, "generate", fake)
+    monkeypatch.setattr(w, "kannada_shape", lambda: (2.0, ("font.ttf",)))
+    monkeypatch.setattr(ks, "distance", lambda *a: next(dist))
+    strokes, flawed = w.write_word(net, NORM, "ಮತ್ತು", 1.0, 0)
+    assert len(n) == 3 and flawed is False  # the third try (1.0) is under the limit (2.0)

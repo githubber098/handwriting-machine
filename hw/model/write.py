@@ -2,6 +2,7 @@
 
 The drawing is plain: one blue thickness and no notebook adaptation. Plan 4 adds that (spec 6.2-6.3).
 """
+import functools
 import unicodedata
 from itertools import groupby
 from pathlib import Path
@@ -47,6 +48,22 @@ SPELL_TRIES = 4  # model H writes a word again this many times at most if a char
 # Model H writes a word again until Apple Vision reads it exactly, at most this many times. 2026-12-05: OCR reads
 # 62% of the owner's real words and 20% of single model H samples; with 24 tries 79% of words pass (8.6 tries mean).
 OCR_TRIES = 24
+SHAPE_TRIES = 8  # model K writes a word again this many times at most until its shape passes the kshape check
+
+
+@functools.lru_cache(maxsize=1)
+def kannada_shape() -> tuple[float, tuple[Path, ...]]:
+    """(shape limit, fonts) for the model K try check: the limit is the owner's 80th percentile (kshape.limit)."""
+    from hw.model import kshape
+    from hw.model.data import owner_items
+    from hw.model.strokes import from_offsets
+    root = Path(__file__).resolve().parents[2] / "data"
+    fonts = tuple(sorted((root / "fonts/kannada").glob("*.ttf")))
+    own = owner_items(root / "sessions", "kannada") if (root / "sessions").exists() else []
+    own = [(from_offsets(i.offsets), i.text) for i in own if " " not in i.text.strip()]
+    if not fonts or not own:
+        return float("inf"), ()
+    return kshape.limit(own, list(fonts)), fonts
 # Everyday Hindi check words (2 to 4 aksharas, no names), from the 300 most common in the Hindi corpus.
 SHEET_WORDS_DEVA = ("समय", "काम", "बहुत", "कुछ", "लेकिन", "दोनों", "दुनिया", "परिवार", "शिक्षा", "परीक्षा",
                     "शब्द", "साल", "व्यक्ति", "सभी", "शहर", "तरह", "कारण", "प्रसिद्ध", "महिला", "नदी", "विकास",
@@ -521,14 +538,28 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
         off = generate(net, norm, word + " ", bias, seed)
         return drop_stray_dots(drop_next_word(from_offsets(off)), word), len(off) >= limit
     if script == "kannada":  # no headline, and no OCR: Apple Vision has no Kannada (Kannada spec 5)
+        # In place of model H's OCR check: the first try that looks like the word in a font as much as the owner's
+        # own words do (kshape), else the try that looks most like it. The owner found unreadable tries (2026-12-15).
+        from hw.model import kshape
         from hw.model.data import spans
-        for k in range(SPELL_TRIES):
-            trace = []
-            off = generate(net, norm, word + " ", bias, seed if k == 0 or seed is None else seed * 1000 + k, trace=trace)
-            ok = spelled_ok(trace, len(spans(word, script))) and len(off) < limit
-            if ok:
+        shape_limit, fonts = kannada_shape()
+        best = None
+        for t in range(SHAPE_TRIES if fonts else 1):
+            for k in range(SPELL_TRIES):
+                trace = []
+                s = seed if (t, k) == (0, 0) or seed is None else seed * 1000 + t * 10 + k
+                off = generate(net, norm, word + " ", bias, s, trace=trace)
+                ok = spelled_ok(trace, len(spans(word, script))) and len(off) < limit
+                if ok:
+                    break
+            strokes = drop_stray_dots(drop_next_word(from_offsets(off)), word, script)
+            d = kshape.distance(strokes, word, list(fonts)) if fonts and strokes else 0.0
+            score = (not ok, d > shape_limit, d)
+            if best is None or score < best[0]:
+                best = (score, strokes)
+            if score[:2] == (False, False):
                 break
-        return drop_stray_dots(drop_next_word(from_offsets(off)), word, script), not ok
+        return best[1], best[0][0]
     best = None
     for t in range(OCR_TRIES):
         for k in range(SPELL_TRIES):
