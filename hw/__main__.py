@@ -465,10 +465,10 @@ TRACE_COVER = 0.5  # 3% of the owner's words have a headline over less than half
 
 HINDI_FINETUNE_STEPS = 10_000  # 3,000 stopped while validation still got better (2026-12-10); early stop ends it
 OWNER_SHARE = 0.25  # the owner's words, repeated, are about this share of the self stage's words
-# Model K long stage: each owner word about as often as in model H (about 50 times in 20,000 steps of 32). Model H has
-# 1,290 owner words, model K 557: at model H's 0.25 each word came 230 times, and model K learned the words by heart
-# (run 6, 2026-12-16: finetune validation from -1.98 to +3.53; model H's goes from -1.15 to -0.90).
-KAN_OWNER_SHARE = 0.05
+# Model K long stage: each owner word about as often as in model H, whatever the steps. Model H has 1,290 owner words,
+# model K 557: at model H's share of 0.25 each word came 230 times, and model K learned the words by heart (run 6,
+# 2026-12-16: finetune validation from -1.98 to +3.53; model H's goes from -1.15 to -0.90; run 7 with 57: -1.27 to -0.60).
+KAN_OWNER_VIEWS = 50
 KAN_STEPS_PER_WORD = 3  # finetune steps per owner word: model H has 4,000 steps for 1,290 words
 
 
@@ -509,7 +509,9 @@ def _kannada_stage(a):
         # loop in ನ that the owner does not draw (owner, sheet 1, 2026-12-11)
         own = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
         if own:
-            items += own * max(1, round(KAN_OWNER_SHARE * len(items) / len(own)))
+            from hw.model.train import FONTS
+            share = min(0.5, KAN_OWNER_VIEWS * len(own) / ((a.steps or FONTS.steps) * FONTS.batch))  # of all items
+            items += own * max(1, round(share * len(items) / ((1 - share) * len(own))))
         init = a.init or need(MODEL / "kannada-c74.best.ckpt", "Run the kannada pretrain stage first.")
         return items, MODEL / "kannada-fonts.ckpt", init
     items = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
