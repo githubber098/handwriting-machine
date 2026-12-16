@@ -512,8 +512,9 @@ def _kannada_stage(a):
             from hw.model.train import FONTS
             share = min(0.5, KAN_OWNER_VIEWS * len(own) / ((a.steps or FONTS.steps) * FONTS.batch))  # of all items
             items += own * max(1, round(share * len(items) / ((1 - share) * len(own))))
-        init = a.init or need(MODEL / "kannada-c74.best.ckpt", "Run the kannada pretrain stage first.")
-        return items, MODEL / "kannada-fonts.ckpt", init
+        ckpt = MODEL / "kannada-fonts.ckpt"  # when it exists, train.run goes on from it and needs no start model
+        init = a.init or (None if ckpt.exists() else need(MODEL / "kannada-c74.best.ckpt", "Run the kannada pretrain stage first."))
+        return items, ckpt, init
     items = owner_items(a.sessions, "kannada") if a.sessions.exists() else []
     if a.stage == "self":  # model K's own spelled words, and the owner's words as OWNER_SHARE of them
         own = items
