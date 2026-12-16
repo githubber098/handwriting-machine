@@ -465,9 +465,8 @@ TRACE_COVER = 0.5  # 3% of the owner's words have a headline over less than half
 
 HINDI_FINETUNE_STEPS = 10_000  # 3,000 stopped while validation still got better (2026-12-10); early stop ends it
 OWNER_SHARE = 0.25  # the owner's words, repeated, are about this share of the self stage's words
-# Model K long stage: the owner's words repeated to about as many items as the rest, so about half. With 0.25 and
-# the font words in, sheet 4 and 4b had a font look (owner, 2026-12-15).
-KAN_OWNER_SHARE = 1.0
+# Model K long stage: as model H. Run 5 had 1.0 (half the items) and no font words, and it was not better (2026-12-15).
+KAN_OWNER_SHARE = OWNER_SHARE
 
 
 def _covered(items):
@@ -495,9 +494,12 @@ def _kannada_stage(a):
         init = need(a.init or MODEL / "devanagari.best.ckpt", "Model K starts from model H (owner, 2026-12-10).")
         return items, MODEL / "kannada-c74.ckpt", init
     if a.stage == "fonts":
-        items = npz_items(need(MODEL / "kannada-iiit.npz", f"{prep} iiit"))
-        if (MODEL / "kannada-fonts.npz").exists():  # left out from run 5: the font words gave a font look (2026-12-15)
-            items += npz_items(MODEL / "kannada-fonts.npz")
+        import numpy as np
+        from hw.model.kprep import drop_specks, jitter, remade
+        items = remade(npz_items(need(MODEL / "kannada-iiit.npz", f"{prep} iiit")), drop_specks)  # 16% had scan dirt
+        if (MODEL / "kannada-fonts.npz").exists():  # each akshara a little different: no font look (2026-12-15)
+            rng = np.random.default_rng(0)
+            items += remade(npz_items(MODEL / "kannada-fonts.npz"), lambda s: jitter(s, rng))
         if (MODEL / "kannada-c74.npz").exists():  # the real pen order, so the traced data does not replace it
             items += npz_items(MODEL / "kannada-c74.npz")
         # and the owner's words: without them the long stage learned letters from the scans and fonts, such as a
@@ -517,6 +519,12 @@ def _kannada_stage(a):
         return items, MODEL / "kannada-self.ckpt", init
     if len(items) < MIN_HINDI:
         sys.exit(f"Error: {len(items)} Kannada samples. Write more on the iPad first (hw serve --port 8002).")
+    weak_file = MODEL / "weak-kannada.json"
+    if a.weak_repeat > 1 and weak_file.exists():  # as model H: the owner's words with a letter model K gets wrong
+        bad = {u for f in json.loads(weak_file.read_text(encoding="utf-8")).get("feedback", []) for u in f["letters"]}
+        extra = [i for i in items if any(u in i.text for u in bad)]  # in the text: a note can name ಕ್ಕ of ಕ್ಕಿ
+        items += extra * (a.weak_repeat - 1)
+        print(f"{len(extra)} words with a weak letter, {a.weak_repeat} times each")
     init = a.init or next((p for p in (MODEL / "kannada-self.best.ckpt", MODEL / "kannada-fonts.best.ckpt",
                                        MODEL / "kannada-c74.best.ckpt") if p.exists()),
                           None) or need(MODEL / "kannada-c74.best.ckpt", "Run the kannada pretrain stage first.")
@@ -963,7 +971,7 @@ def main():
     c.add_argument("--stage", choices=["pretrain", "fonts", "self", "finetune"], required=True)
     c.add_argument("--steps", type=int, help="stop at this step (default: the stage's value)")
     c.add_argument("--lr", type=float, help="learning rate (default: the stage's own)")
-    c.add_argument("--weak-repeat", type=int, default=1, help="Hindi finetune: owner words with a weak letter, N times")
+    c.add_argument("--weak-repeat", type=int, default=1, help="finetune: owner words with a weak letter, N times")
     c.add_argument("--no-early-stop", action="store_true", help="train to --steps; use the last checkpoint, not .best")
     c.add_argument("--init", type=Path, help="Hindi finetune: start from this checkpoint (default: self, then fonts, then cpar)")
     c.add_argument("--device", choices=["auto", "cpu", "mps", "cuda"], default="cpu",

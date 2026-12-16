@@ -1,0 +1,19 @@
+import numpy as np
+
+from hw.model.kprep import drop_specks, jitter
+
+
+def test_jitter_keeps_shape_and_changes_points():
+    s = [np.column_stack([np.linspace(0, 3, 30), np.sin(np.linspace(0, 6, 30))]), np.array([[1.0, -1.0], [1.2, -1.1]])]
+    j = jitter(s, np.random.default_rng(1))
+    assert [len(a) for a in j] == [30, 2]
+    assert not np.allclose(j[0], s[0])
+    assert np.abs(np.concatenate(j) - np.concatenate(s)).max() < 1.0  # about a word height at most
+
+
+def test_drop_specks_drops_far_dot_only():
+    body = np.column_stack([np.linspace(0, 3, 30), np.sin(np.linspace(0, 6, 30))])
+    near = np.array([[1.0, -1.1], [1.05, -1.1]])
+    far = np.array([[9.0, 5.0], [9.1, 5.0]])
+    out = drop_specks([body, near, far])
+    assert len(out) == 2 and out[1] is near

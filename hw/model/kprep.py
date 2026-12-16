@@ -145,3 +145,46 @@ def prep_iiit(root: Path, out: Path, height: float, step: float, workers: int | 
 def prep_fonts(text: str, fonts: list[Path], out: Path, height: float, step: float, n: int = 20_000, per: int = 2,
                workers: int | None = None) -> dict:
     return _run(font_jobs(text, fonts, n, per), out, height, step, workers)
+
+
+def jitter(strokes: list[np.ndarray], rng: np.random.Generator) -> list[np.ndarray]:
+    """The word with a smooth random size, baseline shift and slant along x: about one change per akshara.
+
+    Font words had one slant and width per word, so model K wrote neat, even letters: a font look (owner, sheet 4,
+    2026-12-15). Knots every 0.5 word heights, linear between them."""
+    pts = np.concatenate(strokes)
+    lo, hi = np.percentile(pts[:, 1], [10, 90])
+    h, mid = max(hi - lo, 1e-6), (lo + hi) / 2
+    knots = np.arange(pts[:, 0].min(), pts[:, 0].max() + 0.5 * h, 0.5 * h)
+    size, lift, slant = (rng.uniform(a, b, len(knots)) for a, b in ((0.75, 1.25), (-0.12, 0.12), (-0.3, 0.3)))
+    out = []
+    for s in strokes:
+        x, y = s[:, 0], s[:, 1] - mid
+        k, b, t = (np.interp(x, knots, v) for v in (size, lift, slant))
+        wob = np.cumsum(rng.normal(0, 0.006 * h, (len(s), 2)), 0)  # a slow pen wobble, not dots
+        out.append(np.column_stack([x + t * y * k, mid + y * k + b * h]) + wob - wob.mean(0))
+    return out
+
+
+def drop_specks(strokes: list[np.ndarray]) -> list[np.ndarray]:
+    """The strokes without specks: a short stroke far from all other ink, such as scan dirt in an IIIT trace."""
+    pts = np.concatenate(strokes)
+    lo, hi = np.percentile(pts[:, 1], [10, 90])
+    h = max(hi - lo, 1e-6)
+    keep = []
+    for i, s in enumerate(strokes):
+        rest = [o for j, o in enumerate(strokes) if j != i]
+        short = np.ptp(s, 0).max() < 0.3 * h
+        if short and rest:
+            gap = np.sqrt(((s[:, None, :] - np.concatenate(rest)[None, :, :]) ** 2).sum(-1)).min()
+            if gap > 0.6 * h:
+                continue
+        keep.append(s)
+    return keep or strokes
+
+
+def remade(items: list, fn) -> list:
+    """The items with fn applied to their strokes (Item from hw.model.data)."""
+    from hw.model.data import Item
+    from hw.model.strokes import from_offsets
+    return [Item(i.text, to_offsets(fn(from_offsets(i.offsets))), i.key) for i in items]
