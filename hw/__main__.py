@@ -465,8 +465,11 @@ TRACE_COVER = 0.5  # 3% of the owner's words have a headline over less than half
 
 HINDI_FINETUNE_STEPS = 10_000  # 3,000 stopped while validation still got better (2026-12-10); early stop ends it
 OWNER_SHARE = 0.25  # the owner's words, repeated, are about this share of the self stage's words
-# Model K long stage: as model H. Run 5 had 1.0 (half the items) and no font words, and it was not better (2026-12-15).
-KAN_OWNER_SHARE = OWNER_SHARE
+# Model K long stage: each owner word about as often as in model H (about 50 times in 20,000 steps of 32). Model H has
+# 1,290 owner words, model K 557: at model H's 0.25 each word came 230 times, and model K learned the words by heart
+# (run 6, 2026-12-16: finetune validation from -1.98 to +3.53; model H's goes from -1.15 to -0.90).
+KAN_OWNER_SHARE = 0.05
+KAN_STEPS_PER_WORD = 3  # finetune steps per owner word: model H has 4,000 steps for 1,290 words
 
 
 def _covered(items):
@@ -572,6 +575,8 @@ def cmd_model_train(a):
         cfg = replace(cfg, lr=a.lr)
     if a.script == "kannada":
         items, ckpt, init = _kannada_stage(a)
+        if a.stage == "finetune" and not a.steps:
+            cfg = replace(cfg, steps=KAN_STEPS_PER_WORD * len({i.key for i in items}))
     elif a.script == "devanagari":
         if a.stage == "pretrain":  # model A, then traced CPAR-2012 letters (CC BY 4.0), then the owner's samples
             from hw.model.brush import items as npz_items
