@@ -69,6 +69,8 @@ def load_style(stats: Path, calibration: Path, script: str = "roman") -> Style:
         r = data.get("roman")
     if not r or "ink_bgr" not in r or "right_end" not in r:
         raise StyleError("no Roman notebook stats with the ink color. Run: uv run python -m hw notebook stats")
+    # One Kannada page of short answers measured no line ends or margins (2026-12-17): those come from English.
+    r = {k: (v if v != [] else data.get("roman", {}).get(k, v)) for k, v in r.items()}
     cal = json.loads(Path(calibration).read_text()) if Path(calibration).exists() else {}
     widths = _middle(r["thickness"])
     # Word gaps are the full notebook gaps (owner, 2026-11-27); they were 60% before the blind test.

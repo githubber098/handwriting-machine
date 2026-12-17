@@ -37,6 +37,15 @@ def test_missing_stats_names_the_command(tmp_path):
         load_style(tmp_path / "k.json", tmp_path / "cal.json")
 
 
+def test_values_one_page_could_not_measure_come_from_english(tmp_path):
+    f = _stats(tmp_path)
+    d = json.loads(f.read_text())
+    d["kannada"] = d["roman"] | {"gap": [0.5], "left_margin": [], "right_end": []}
+    f.write_text(json.dumps(d))
+    s = load_style(f, tmp_path / "none.json", "kannada")
+    assert s.right_end.tolist() == [0.8] and s.left_margin.tolist() == [0.2] and s.gap.tolist() == [0.5]
+
+
 def test_no_calibration_means_no_change(tmp_path):
     s = load_style(_stats(tmp_path), tmp_path / "none.json")
     assert s.x_scale == 1.0 and s.shear_deg == 0.0 and s.ink_bgr == (95, 67, 64)
