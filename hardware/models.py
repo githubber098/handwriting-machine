@@ -29,7 +29,7 @@ def pen_carriage_lower():
 
 @model
 def pen_slider():
-    return _pla(p.pen_slider(), "pen_slider")
+    return _pla(p.pen_slider_print(), "pen_slider")
 
 
 @model

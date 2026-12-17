@@ -86,13 +86,16 @@ def frame():
     return out
 
 
-SLIDER_Z = (-16.0, 6.0)   # pen slider centre from the rod centre: lowest (pen down on a thin book) and highest
+SLIDER_Z = (-16.0, 6.0, BOOK_T + p.PEN_DROP - p.ROD_Z)   # slider centre from the rod centre: lowest (tip on the board), highest, tip on the thick book
+
+
+RUB_X = 20 - p.RUB_SEAT_X   # rub servo shaft, left of the pen
 
 
 def rub_lever_at(px, g, up=True):
     """The rub lever on its servo horn: up (rest) or down (pad on the page)."""
     plate_face = -(p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2 - 6
-    hub = (px - 10, g + plate_face - 2 - 48.5 - p.SG90_TAB - 6, p.ROD_Z - 8 + p.SG90[0] / 2 - p.SG90_SHAFT)
+    hub = (px - RUB_X, g + plate_face - 2 - 48.5 - p.SG90_TAB - 6, p.ROD_Z - 8 + p.SG90[0] / 2 - p.SG90_SHAFT)
     return Plane(origin=hub, x_dir=(-1 if up else 1, 0, 0), z_dir=(0, -1, 0)).location * p.rub_lever()
 
 
@@ -109,14 +112,15 @@ def gantry(g, px, slider=0):
     # Rub SG90 in its seat: tabs on the seat front face, shaft forward, near the upper end. Lever at rest points up.
     B = __import__("build123d").Box
     y_top = g + plate_face - 2 - 48.5 - p.SG90_TAB                # servo top face (the shaft side)
-    out["rub_servo"] = (Pos(px - 10, y_top + p.SG90_H / 2, rz - 8) * B(p.SG90[1], p.SG90_H, p.SG90[0])
-                        + Pos(px - 10, y_top + p.SG90_TAB - 1.25, rz - 8) * B(p.SG90[1], 2.5, 32.2))
+    out["rub_servo"] = (Pos(px - RUB_X, y_top + p.SG90_H / 2, rz - 8) * B(p.SG90[1], p.SG90_H, p.SG90[0])
+                        + Pos(px - RUB_X, y_top + p.SG90_TAB - 1.25, rz - 8) * B(p.SG90[1], 2.5, 32.2))
     out["rub_lever"] = rub_lever_at(px, g, up=True)
     out["pen_slider"] = Pos(px, g + p.PEN_Y, rz + SLIDER_Z[slider]) * p.pen_slider()
-    # The pen, 150 mm: a 20 mm cone to the tip, then the 12 mm barrel. The tip is on the board when the slider is lowest.
-    tip = rz + SLIDER_Z[slider] - (rz + SLIDER_Z[0])
-    out["pen"] = (Pos(px, g + p.PEN_Y, tip + 10) * Cone(0.5, p.PEN_MAX / 2, 20)
-                  + Pos(px, g + p.PEN_Y, tip + 85) * Cylinder(p.PEN_MAX / 2, 130))
+    # The pen, 150 mm: a 20 mm cone to the tip, then the 12 mm barrel, leaning PEN_TILT forward from its tip.
+    # The tip is straight below the slider centre, on the board when the slider is lowest.
+    tip = rz + SLIDER_Z[slider] - p.PEN_DROP
+    out["pen"] = Pos(px, g + p.PEN_Y, tip) * Rot(p.PEN_TILT, 0, 0) * (
+        Pos(0, 0, 10) * Cone(0.5, p.PEN_MAX / 2, 20) + Pos(0, 0, 85) * Cylinder(p.PEN_MAX / 2, 130))
     B = __import__("build123d").Box
     y_top = g + p.PEN_Y - 5.5                                       # pen-lift servo top face (the shaft side)
     out["pen_servo"] = (Pos(px + p.LIFT_X, y_top + p.SG90_H / 2, rz + p.LIFT_Z0 + p.SG90[0] / 2) * B(p.SG90[1], p.SG90_H, p.SG90[0])
@@ -210,12 +214,13 @@ if __name__ == "__main__":
     bad = clashes(static)
     for g in (-G_MAX, 0.0, G_MAX):              # corners, edge midpoints and the centre of the travel
         for px in (PX_MIN, 0.0, PX_MAX):
-            for sl in (0, 1):
+            for sl in (0, 1, 2):
                 off_page = abs(g + p.PEN_Y - BOOK_Y) > PAGE[1] / 2      # the pen goes down only over the page
                 in_clamp = abs(px) > 196 and abs(g) < 26                    # no-write zone under the clamp pads (spec 7)
                 bad += [c + ((g, px),) for c in clashes({**static, **gantry(g, px, sl), **belts(g, px)})
                         if (c[0] not in static or c[1] not in static)
-                        and not (sl == 0 and (off_page or in_clamp) and "pen" in c[:2])]
+                        and not (sl != 1 and (off_page or in_clamp) and {"pen", "pen_slider"} & set(c[:2]))
+                        and not (sl == 0 and set(c[:2]) == {"pen_slider", "open_book"})]   # tip on the board: a thin page here; sl 2 checks the thick book
     # Turner swings, inside the limits in the spec (section 7): (finger, shaft axis, turn per step, steps, gantry (y, x))
     from build123d import Axis
     zl, za, front = p.shaft_z(p.MG90S), p.shaft_z(p.MG996R, **p.MG996R_FIT), BOOK_Y - PAGE[1] / 2

@@ -10,6 +10,7 @@ Run: uv run --no-project --python 3.12 --with build123d python hardware/parts.py
 It writes one STEP (for FreeCAD or the cad viewer) and one STL per part into hardware/out/, and the print phases
 into hardware/out/print/.
 """
+import math
 from pathlib import Path
 
 from build123d import Box, Cylinder, Pos, Rot, export_step, export_stl
@@ -31,8 +32,13 @@ SG90_SHAFT = 5.9      # SG90 shaft centre from the near end of the body
 LIFT_X = -15.5        # pen-lift servo shaft, from the pen axis (left of the pen)
 LIFT_R = 14.0         # pen-lift horn: shaft to the tip that lifts the shelf
 PEN_D = 9.6           # Pilot V7 cartridge system: grip diameter, where the clamp holds it (JetPens)
-PEN_MAX = 12.0        # widest part of the barrel, which must pass the top arm (JetPens)
+PEN_MAX = 12.0        # widest part of the barrel (JetPens)
 GUIDE_X = 11.5        # guide rods left and right of the pen
+# The pen leans: the owner's test (2026-12-17) gave bolder, darker lines at a slant than with the pen upright.
+# The guide rods stay vertical and only the pen leans, so the tip lands on the same x, y at every paper height.
+PEN_TILT = 45.0       # pen angle from vertical; the top leans forward (-y), toward the writer
+PEN_DROP = 34.0       # the tip is this far straight below the slider centre: the paper pushes up through the guides
+PEN_GRIP = 28.3       # clamp centre, along the pen from its tip (the clamp holds 20 to 36 mm from the tip)
 IDLER_H = 8.5 + 2 * 0.6  # one GT2 idler (8.5 mm wide, typical: measure yours) and a 5 mm M3 washer under and over it
 
 # Fits for a typical FDM printer: change after a test print
@@ -150,13 +156,14 @@ LOWER_SCREWS = (-15.0, 15.0)     # x of the two M3 x 25 screws that hold pen_car
 LOWER_Y = -(X_GAP + LM8[0] + 2 * WALL) / 2 - 1.5  # their y: in the plate, 3 mm from its front face
 
 
-def guide_arm(z):
-    """An arm that holds the two 6 mm guide rods (press fit) and lets the pen pass."""
+def guide_arm(z, slot=False):
+    """An arm that holds the two 6 mm guide rods (press fit). The lower arm has a slot, open at the front: the
+    leaning pen passes through it near its tip."""
     plate_y = -(X_GAP + LM8[0] + 2 * WALL) / 2 - 3
     arm = Pos(0, plate_y - 10, z) * Box(34, 20, 5)
     for x in (-GUIDE_X, GUIDE_X):
         arm -= bore_z(GUIDE + PRESS, 6, x=x, y=PEN_Y, z=z)
-    return arm - bore_z(PEN_MAX + 1, 6, y=PEN_Y, z=z)
+    return arm - box(-6.5, 6.5, plate_y - 21, PEN_Y + 3, z - 3, z + 3) if slot else arm
 
 
 def pen_carriage_lower():
@@ -170,7 +177,7 @@ def pen_carriage_lower():
     for x in LOWER_SCREWS:
         web -= bore_z(M3, 20, x=x, y=LOWER_Y, z=-H / 2 - 8)
     web -= bore_y(M3_TAP, 7, x=-L / 2 + 5, y=plate_y, z=-14)   # rub bracket, lower M3 x 10
-    return web + guide_arm(ARMS[1])
+    return web + guide_arm(ARMS[1], slot=True)
 LIFT_Z0 = H / 2 + 11.5                               # pen-lift servo body bottom, from the rod centre: tabs clear the arm
 LIFT_SHAFT_Z = LIFT_Z0 + SG90_SHAFT                  # horn centre height, from the rod centre
 SHELF_Z = 31.4        # bottom of the lift shelf above the slider centre: 0.5 mm over the resting horn at the lowest slider
@@ -195,23 +202,47 @@ def belt_tensioner(belt="A"):
     return block - bore_x(M3, 8, x=-3.25, y=TENS_Y, z=TENS_Z)
 
 
+def pen_clamp_centre():
+    """Clamp centre from the slider centre (y, z): PEN_GRIP up the pen from the tip."""
+    t = math.radians(PEN_TILT)
+    return -PEN_GRIP * math.sin(t), -PEN_DROP + PEN_GRIP * math.cos(t)
+
+
 def pen_slider():
     """Holds the pen. Slides on the two guide rods; its own weight presses the pen on the paper.
-    An M3 x 25 bolt and nut across the two front ears squeeze the split and clamp the pen. Put the head on the left:
-    the long end then sticks out on the right, away from the rub bracket.
-    A finger in front, right of the horn, carries a shelf that the pen-lift horn lifts from below."""
-    body = Box(34, 16, 14) + Pos(0, -10.5, 0) * Box(12, 5, 14)   # clamp ears in front
+    The pen leans PEN_TILT forward. A clamp below the front of the slider holds it, so the tip is straight below the
+    slider centre. An M3 x 25 bolt and nut across the two clamp ears (on the right) squeeze the split and clamp the pen.
+    A web joins the clamp to the slider front, 2 mm in front of the lower guide arm.
+    A finger in front, right of the horn, carries a shelf that the pen-lift horn lifts from below.
+    Print it turned as pen_slider_print gives it."""
+    body = Box(34, 16, 14)
     for x in (-GUIDE_X, GUIDE_X):
         body -= bore_z(GUIDE + SLIDE, 15, x=x)
-    body -= bore_z(PEN_D + PRESS, 15)
-    body -= Pos(0, -8.5, 0) * Box(1.5, 9.5, 15)          # split from the pen hole through the ears
-    body -= bore_x(M3, 13, y=-10.5, z=0)                 # clamp bolt across the ears
-    body += box(-11, -7, -13, -6, 3.5, SHELF_Z + 3)     # finger, 2.5 mm right of the hanging horn, above the clamp bolt head
+    body += box(-11, -7, -13, -6, 3.5, SHELF_Z + 3)     # finger, 2.5 mm right of the hanging horn
     # The shelf (in the horn's plane) stays left of the hanging horn; a bridge in front of the horn joins it to the finger
-    body += box(LIFT_X - LIFT_R - 2, LIFT_X - 2.5, -12.5, -7.5, SHELF_Z, SHELF_Z + 3)
+    body += box(LIFT_X - LIFT_R - 2, LIFT_X - 4, -12.5, -7.5, SHELF_Z, SHELF_Z + 3)   # 0.5 mm clear of the horn hub on a thick book
     body += box(LIFT_X - LIFT_R - 2, -7, -16, -12.5, SHELF_Z, SHELF_Z + 3)
     body += Pos(0, 9.25, -3) * Box(10, 2.5, 6)           # pocket wall for an added weight (coins, nuts)
+    # Clamp, drawn with the pen along local z, then turned to the pen angle. Local +y points to the slider.
+    clamp = Cylinder(PEN_D / 2 + 3.5, 16) + Pos(10.5, 0, 0) * Box(5, 12, 16)          # ears on the right
+    web = Pos(0, 12, 0) * Box(12, 24, 16)
+    clamp -= Pos(8.75, 0, 0) * Box(9, 1.5, 17)                                         # split from the pen to the ears
+    clamp -= bore_y(M3, 13, x=10.5)                                                    # clamp bolt across the ears
+    cy, cz = pen_clamp_centre()
+    turned = Pos(0, cy, cz) * Rot(PEN_TILT, 0, 0) * (clamp + web)
+    body += turned & box(-30, 30, -60, -8, -60, 20)      # the web stops at the slider front face, clear of the lower arm
+    body -= Pos(0, cy, cz) * Rot(PEN_TILT, 0, 0) * Cylinder((PEN_D + PRESS) / 2, 60)
+    body -= Pos(0, cy, cz) * Rot(PEN_TILT, 0, 0) * Pos(0, 0, 38) * Cylinder(PEN_MAX / 2 + 0.5, 60)   # barrel above the clamp
+    body -= Pos(0, cy, cz) * Rot(PEN_TILT, 0, 0) * Pos(8.75, 0, 0) * Box(9, 1.5, 17)  # the split also through the web
+    # A 1.4 mm chamfer on the back lower edge, square to the pen: in the print pose it is the flat face on the plate
+    body -= Pos(0, 0, -PEN_DROP) * Rot(PEN_TILT, 0, 0) * Pos(0, 0, 15 - 50) * Box(100, 100, 100)
     return body
+
+
+def pen_slider_print():
+    """The pen slider as it prints: turned so the pen bore is vertical. Almost every face is then at 45 degrees, and the
+    slicer adds only a little support (about 2 cm3, against 18 cm3 upright)."""
+    return Rot(-PEN_TILT, 0, 0) * pen_slider()
 
 
 def y_carriage():
@@ -375,18 +406,22 @@ def page_arm():
     return arm + Pos(-218, 0, 22) * Box(4, 8, 44)
 
 
+RUB_SEAT_X = 1.0      # rub servo seat centre, from the bracket origin (20 mm left of the pen)
+
+
 def rub_bracket():
     """Bolts to the front face of the pen carriage plate (two M3 holes, left end). A beam runs forward, left of the
     pen slider, to an SG90 seat in front of the pen. The seat stays inside the carriage width, so the pen reaches
     the left page margin (x = -208) without the bracket hitting the front-left idler corner.
-    The SG90 shaft points forward; its horn swings the rub lever down to the page. Origin: on the plate face."""
+    The SG90 shaft points forward; its horn swings the rub lever down to the page, on its left side (away from the pen).
+    Origin: on the plate face."""
     low = -(SG90[2] + 6) / 2     # the seat bottom: plate and beam reach it too, so the part prints flat with no support
     plate = box(-7, 2.5, -2, 2, low, 13) - bore_y(M3, 5, z=6) - bore_y(M3, 5, z=-6)   # 0.5 mm clear of the pen slider
     beam = box(-7, 1, -24.5, 0, low, 13)                                # passes 2 mm left of the pen slider
-    seat = Pos(10, -36.5, 0) * Box(SG90[1] + 6, 24, SG90[2] + 6)       # 2.5 mm in front of the pen clamp ears
-    seat -= Pos(10, -38.1, 0) * Box(SG90[1] + 0.4, 23, SG90[0] + 0.4)   # open at the front: the servo slides in
+    seat = Pos(RUB_SEAT_X, -36.5, 0) * Box(SG90[1] + 6, 24, SG90[2] + 6)   # 1.5 mm left of the leaning pen's clamp
+    seat -= Pos(RUB_SEAT_X, -38.1, 0) * Box(SG90[1] + 0.4, 23, SG90[0] + 0.4)   # open at the front: the servo slides in
     for z in (-SG90[2] / 2, SG90[2] / 2):   # its tabs stop on the front face: self-tapping screws through them
-        seat -= bore_y(2.2, 8, x=10, y=-44.5, z=z)
+        seat -= bore_y(2.2, 8, x=RUB_SEAT_X, y=-44.5, z=z)
     return plate + beam + seat
 
 
@@ -411,7 +446,7 @@ def PHASES(right):
             # Phase 1 in four print batches (one plate each, 6 to 9 h). Print them in this order: batch a lets you test
             # the bearing and guide rod fits on the real carriage first.
             "phase1_a_pen_head": [(1, "pen_carriage", pen_carriage), (1, "pen_carriage_lower", pen_carriage_lower),
-                                  (1, "pen_slider", pen_slider)],
+                                  (1, "pen_slider", pen_slider_print)],
             "phase1_b_y_carriages": [(1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
                                      (1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner))],
             "phase1_c_motor_left": [(1, "motor_mount_left_belt_a", motor_mount),

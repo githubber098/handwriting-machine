@@ -57,7 +57,7 @@ Totals: Local hardware shop ₹36, Local timber shop ₹166. Section total ₹20
 
 | Item | Qty | Price | Store | Notes |
 |---|---|---|---|---|
-| Printed parts, phase 1: the machine (11 parts: pen carriage and its lower part, pen slider, 2 Y carriages, 2 motor mounts (left belt A, right belt B: not mirror copies), 2 idler corners, 2 belt tensioners) | 11 | - | Own 3D printer | hardware/out/print/phase1_*/: 4 batches, one plate each, 212 g, about 29 h. Print them in order: a pen head (8 h), b Y carriages and idler corners (8 h 16 min), c left motor mount and tensioners (6 h 41 min), d right motor mount (6 h 9 min). Print the fit test (hardware/out/print/first) before them |
+| Printed parts, phase 1: the machine (11 parts: pen carriage and its lower part, pen slider, 2 Y carriages, 2 motor mounts (left belt A, right belt B: not mirror copies), 2 idler corners, 2 belt tensioners) | 11 | - | Own 3D printer | hardware/out/print/phase1_*/: 4 batches, one plate each, 215 g, about 30 h. Print them in order: a pen head (8 h 36 min), b Y carriages and idler corners (8 h 16 min), c left motor mount and tensioners (6 h 41 min), d right motor mount (6 h 9 min). Print the fit test (hardware/out/print/first) before them |
 
 ## Order with phase 2
 
