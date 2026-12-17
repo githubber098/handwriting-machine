@@ -15,6 +15,7 @@ Phase 1: the machine writes. Order these online today; free delivery is at 999 o
 | [DC female jack to screw terminal](https://robocraze.com/products/dc-power-female-plug-jack-adapter-connector) | 1 | ₹19 | Robocraze |  |
 | [Jumper wires, male to male, 40 pieces](https://robocraze.com/products/m2m-jumper-wires-20cm-40pcs) | 1 | ₹55 | Robocraze | Servo power from the breadboard rail |
 | [Servo extension, 30 cm, male to female](https://robocraze.com/products/30-cm-servo-extensions-male-to-female-wire-for-rc-projects) | 3 | ₹165 | Robocraze | Pen-lift servo: 3 in a row (90 cm) |
+| [24 V 2.5 A power adapter](https://roboticsdna.in/product/24v-2-5a-ac-dc-adaptor/) | 1 | ₹413 | RoboticsDNA | 60 W, the same as a 12 V 5 A adapter. 24 V keeps the motor torque at high speed. Make sure that the plug is 5.5 mm |
 | [XL4015 5 A buck converter with heat sink](https://roboticsdna.in/product/xl4015-5a-dc-dc-step-down-adjustable-power-supply-buck-module-led-with-heatsink/) | 1 | ₹101 | RoboticsDNA | Set to 5.1 V. Turn the current trimmer fully clockwise. Feeds the servos and the Uno Q 5V pin; the 5 A size also runs the page-turner servos |
 | [USB hub, 4 x USB 2.0](https://roboticsdna.in/product/4-port-hi-speed-usb-hub/) | 1 | ₹157 | RoboticsDNA | Webcam and Uno R3 |
 | [Mini breadboard, 170 points](https://roboticsdna.in/product/mini-breadboard-170-points-green/) | 1 | ₹15 | RoboticsDNA | 5 V servo power rail |
@@ -28,16 +29,15 @@ Phase 1: the machine writes. Order these online today; free delivery is at 999 o
 | [GT2 20T toothed idler, 3 mm bore](https://roboticsdna.in/product/20teeth-perlin-pulley-gt2-with-teeth-3mm-bore-for-belt-6mm-idler-wheel/) | 6 | ₹433 | RoboticsDNA | 2 per Y carriage, 1 per motor mount |
 | [SG90 servo](https://roboticsdna.in/product/servo-motor-sg-90/) | 1 | ₹109 | RoboticsDNA | Pen lift |
 | [USB-C OTG cable](https://roboticsdna.in/product/usb-type-c-otg-cable/) | 1 | ₹158 | RoboticsDNA | Hub to Uno Q |
-| [Red and black power wire pair, 20 AWG, 4 A, 1 m](https://roboticsdna.in/product/2pin-20awg-tinned-4amp-copper-insulated-pvc-red-black-wire-1meter-continues-2/) | 1 | ₹55 | RoboticsDNA | 12 V and 5 V power links |
+| [Red and black power wire pair, 20 AWG, 4 A, 1 m](https://roboticsdna.in/product/2pin-20awg-tinned-4amp-copper-insulated-pvc-red-black-wire-1meter-continues-2/) | 1 | ₹55 | RoboticsDNA | 24 V and 5 V power links |
 | [Jumper wires, male to female, 20 cm, 40 pieces](https://roboticsdna.in/product/male-to-female-jumper-wire/) | 1 | ₹61 | RoboticsDNA | Servo signal to D11 |
 | [LM8UU linear bearing](https://robu.in/product/lm8uu-8-mm-linear-bearings-linear-motion-bearing/) | 8 | ₹352 | Robu | 4 in the pen carriage, 2 in each Y carriage. Two Trees brand |
 | [NEMA 17 motor cable, 1 m, 6-pin JST XH to 4-pin Dupont](https://robu.in/product/pure-copper-1000-mm-cable-with-connector-for-nema17-stepper-motor/) | 2 | ₹98 | Robu | Motor to CNC shield |
-| [12 V 5 A power adapter](https://robu.in/product/orange-ac-100-240v-to-dc-12v-5a-60w-power-adapter/) | 1 | ₹425 | Robu | 5.5 mm DC plug |
 | [Smooth rod, 8 mm x 500 mm](https://robu.in/product/500-mm-long-chrome-plated-smooth-rod-diameter-8-mm/) | 2 | ₹558 | Robu | X axis |
 | [GT2 20T pulley, 5 mm bore](https://robu.in/product/gt2-6mm-belt-width-20-teeth-5mm-bore-timing-pulley/) | 2 | ₹112 | Robu | One per motor |
 | [GT2 open timing belt, 6 mm wide, 5 m](https://robu.in/product/5-meter-x-gt2-open-timing-belt-6mm-width/) | 1 | ₹399 | Robu | Cut 2 belts of about 1.6 m |
 
-Totals: Robocraze ₹1,886, RoboticsDNA ₹1,612, Robu ₹1,944. Section total ₹5,442.
+Totals: Robocraze ₹1,886, RoboticsDNA ₹2,025, Robu ₹1,519. Section total ₹5,430.
 
 ## Buy soon: local shop
 
