@@ -7,6 +7,7 @@ Then check each part for FDM printing on the P1S (256 x 256 x 256 mm bed, 0.4 mm
     cad model dfm <id> --process printing --technology fdm --material pla --build-volume 256x256x256
 check.py runs that check on every part and prints one line per part.
 """
+from build123d import Pos, Rot
 from cad import model
 
 import parts as p
@@ -106,9 +107,40 @@ def fit_test():
     return _pla(p.fit_test(), "fit_test")
 
 
+@model
+def cam_foot():
+    return _pla(p.cam_foot(), "cam_foot")
+
+
+@model
+def cam_tube_post():
+    return _pla(Rot(0, 90, 0) * p.cam_tube(p.CAM_POST), "cam_tube_post")
+
+
+@model
+def cam_joiner():
+    return _pla(Pos(0, 0, 20) * p.cam_joiner(), "cam_joiner")
+
+
+@model
+def cam_elbow():
+    return _pla(Pos(0, 0, 20) * p.cam_elbow(), "cam_elbow")
+
+
+@model
+def cam_tube_arm():
+    return _pla(Rot(0, 90, 0) * p.cam_tube(p.CAM_ARM), "cam_tube_arm")
+
+
+@model
+def cam_cap():
+    return _pla(Rot(90, 0, 0) * p.cam_cap(), "cam_cap")
+
+
 ALL = [pen_carriage, pen_carriage_lower, pen_slider, y_carriage, motor_mount_a, motor_mount_b, idler_corner, belt_tensioner_a,
        belt_tensioner_b, cradle_mg90s, cradle_mg996r,
-       lifter_finger, clamp_finger, page_arm, rub_bracket, rub_lever, fit_test]
+       lifter_finger, clamp_finger, page_arm, rub_bracket, rub_lever, fit_test,
+       cam_foot, cam_tube_post, cam_joiner, cam_elbow, cam_tube_arm, cam_cap]
 
 if __name__ == "__main__":
     for m in ALL:

@@ -21,7 +21,7 @@ G_MAX = Y_ROD / 2 - 20 - YC_HALF - GAP     # gantry travel: the rod clamps take 
 PX_MAX = XR - p.YC_IN - (2 * p.LM8[1] + 2) / 2 - GAP
 PX_MIN = -PX_MAX                           # the pen reaches the left page margin too
 BOOK_Y = p.PEN_Y                           # the book centre sits under the pen when the gantry is centred
-WEBCAM_Z = 430.0                           # underside of the MDF webcam arm above the board: the webcam hangs about 400 mm over the book
+WEBCAM_Z = p.CAM_Z                         # underside of the webcam arm above the board: the webcam hangs about 400 mm over the book
 
 
 def left_right(shape, x, y, z):
@@ -77,10 +77,16 @@ def frame():
     out["xl4015_buck"] = Pos(112, fy + 11.5, 10.5) * B2(54, 23, 21)
     out["uno_q"] = Pos(184, fy + 26.7, 10.5) * B2(68.6, 53.4, 21)
     out["breadboard"] = Pos(254, fy + 17.5, 4.5) * B2(45, 35, 9)
-    # Webcam holder: 12 mm MDF offcuts, a 60 mm wide post at the back edge and an arm to over the book centre
-    top = WEBCAM_Z + 12
-    out["webcam_post"] = Pos(0, 264 - 6, top / 2) * B(60, 12, top)
-    out["webcam_arm"] = Pos(0, (BOOK_Y + 252) / 2, WEBCAM_Z + 6) * B(60, 252 - BOOK_Y, 12)
+    # Webcam holder (phase 2): printed tubes, a post at the back edge and an arm to over the book centre
+    py, t = p.CAM_POST_Y, p.CAM_T
+    out["cam_foot"] = Pos(0, py, 0) * p.cam_foot()
+    out["cam_tube_post_1"] = Pos(0, py, p.CAM_FOOT) * p.cam_tube(p.CAM_POST)
+    out["cam_joiner"] = Pos(0, py, p.CAM_FOOT + p.CAM_POST) * p.cam_joiner()
+    out["cam_tube_post_2"] = Pos(0, py, p.CAM_FOOT + p.CAM_POST + p.CAM_COLLAR) * p.cam_tube(p.CAM_POST)
+    out["cam_elbow"] = Pos(0, py, WEBCAM_Z) * p.cam_elbow()
+    arm_end = py - t / 2 - p.CAM_ARM
+    out["cam_tube_arm"] = Pos(0, py - t / 2, WEBCAM_Z + t / 2) * Rot(90, 0, 0) * p.cam_tube(p.CAM_ARM)
+    out["cam_cap"] = Pos(0, arm_end, WEBCAM_Z + t / 2) * p.cam_cap(BOOK_Y)
     rod_y = Rot(90, 0, 0) * Cylinder(p.ROD / 2, Y_ROD)
     out["y_rod_L"], out["y_rod_R"] = Pos(-XR, 0, rz) * rod_y, Pos(XR, 0, rz) * rod_y
     return out
@@ -179,7 +185,9 @@ def belts(g, px):
 # Parts that touch on purpose: a rod in the bores that hold it
 HELD = {frozenset(s) for s in (("y_rod_L", "motor_mount_L"), ("y_rod_L", "idler_corner_L"), ("y_rod_L", "y_carriage_L"),
                                ("y_rod_R", "motor_mount_R"), ("y_rod_R", "idler_corner_R"), ("y_rod_R", "y_carriage_R"),
-                               ("x_rod_F", "y_carriage_L"), ("x_rod_F", "y_carriage_R"), ("x_rod_F", "pen_carriage"), ("webcam_post", "webcam_arm"),
+                               ("x_rod_F", "y_carriage_L"), ("x_rod_F", "y_carriage_R"), ("x_rod_F", "pen_carriage"), ("cam_foot", "cam_tube_post_1"), ("cam_tube_post_1", "cam_joiner"),
+                               ("cam_joiner", "cam_tube_post_2"), ("cam_tube_post_2", "cam_elbow"), ("cam_elbow", "cam_tube_arm"),
+                               ("cam_tube_arm", "cam_cap"), ("base_board", "cam_foot"),
                                ("x_rod_B", "y_carriage_L"), ("x_rod_B", "y_carriage_R"), ("x_rod_B", "pen_carriage"),
                                ("base_board", "open_book"), ("motor_L", "motor_mount_L"), ("motor_R", "motor_mount_R"),
                                ("pen_servo", "pen_carriage"),
@@ -191,6 +199,10 @@ def clashes(shapes, min_mm3=1.0):
     found = []
     for (a, sa), (b, sb) in combinations(shapes.items(), 2):
         if frozenset((a, b)) in HELD:
+            continue
+        ba, bb = sa.bounding_box(), sb.bounding_box()      # skip the slow boolean when the boxes do not touch
+        if (ba.max.X < bb.min.X or bb.max.X < ba.min.X or ba.max.Y < bb.min.Y or bb.max.Y < ba.min.Y
+                or ba.max.Z < bb.min.Z or bb.max.Z < ba.min.Z):
             continue
         common = sa & sb
         vol = sum(s.volume for s in common.solids()) if common else 0.0

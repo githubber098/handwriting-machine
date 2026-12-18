@@ -431,17 +431,84 @@ def rub_lever():
     return horn_hub() + Pos(0, -20, 0) * Box(8, 40, 4) + Pos(0, -42, -3) * Box(18, 15, 4)
 
 
+# ---------- Webcam holder (phase 2): printed 25 mm square tubes joined by printed spigots ----------
+# The webcam is needed only for the page turner (line and margin check, one-sheet check), so it waits for phase 2.
+# A post at the back edge of the base board and an arm to over the book centre. The tubes print lying flat.
+# Each spigot goes 20 mm into a tube; two M3 x 10 screws go through the tube's side walls into the spigot walls.
+CAM_T, CAM_WALL = 25.0, 1.8              # tube outside size and wall
+CAM_IN = CAM_T - 2 * CAM_WALL            # tube inside size
+CAM_Z = 430.0                            # arm underside above the board: the webcam hangs about 400 mm over the book
+CAM_POST_Y = 264 - CAM_T / 2 - 2         # post centre: 2 mm in from the back edge of the base board
+CAM_ARM = 250.0                          # arm tube length: the longest that fits the 256 mm bed
+CAM_FOOT = 4.0                           # foot plate thickness
+CAM_COLLAR = 3.0                         # joiner collar between the two post tubes
+CAM_POST = (CAM_Z - CAM_FOOT - CAM_COLLAR) / 2   # each post tube
+
+
+def cam_spigot():
+    """A hollow square spigot, 20 mm long from z = 0, that goes into a tube end. Two M3 self-tap holes at 10 mm."""
+    s = CAM_IN - PRESS
+    return box(-s / 2, s / 2, -s / 2, s / 2, 0, 20) - box(-s / 2 + 3, s / 2 - 3, -s / 2 + 3, s / 2 - 3, -1, 21) \
+        - bore_x(M3_TAP, s + 1, z=10)
+
+
+def cam_tube(length):
+    """A plain square tube along z, from z = 0, with M3 clearance holes through both x walls 10 mm from each end."""
+    t = box(-CAM_T / 2, CAM_T / 2, -CAM_T / 2, CAM_T / 2, 0, length) - box(-CAM_IN / 2, CAM_IN / 2, -CAM_IN / 2, CAM_IN / 2, -1, length + 1)
+    return t - bore_x(M3, CAM_T + 1, z=10) - bore_x(M3, CAM_T + 1, z=length - 10)
+
+
+def cam_foot():
+    """Screws to the base board (4 wood screws 4 x 12); the lower post tube goes on its spigot.
+    The plate reaches forward (-y) only: its back edge is flush with the back edge of the base board."""
+    back = CAM_T / 2 + 2
+    plate = box(-40, 40, back - 80, back, 0, CAM_FOOT)
+    for x in (-30, 30):
+        for y in (back - 70, back - 10):
+            plate -= bore_z(4.5, CAM_FOOT + 1, x, y, CAM_FOOT / 2)
+    return plate + Pos(0, 0, CAM_FOOT) * cam_spigot()
+
+
+def cam_joiner():
+    """Joins the two post tubes: a spigot down, a collar, a spigot up."""
+    return (Pos(0, 0, -20) * cam_spigot() + box(-CAM_T / 2, CAM_T / 2, -CAM_T / 2, CAM_T / 2, 0, CAM_COLLAR)
+            + Pos(0, 0, CAM_COLLAR) * cam_spigot())
+
+
+def cam_elbow():
+    """Sits on the post: a hollow cube with a spigot down into the post and one forward (-y) into the arm."""
+    cube = box(-CAM_T / 2, CAM_T / 2, -CAM_T / 2, CAM_T / 2, 0, CAM_T)
+    cube -= box(-CAM_IN / 2, CAM_IN / 2, -CAM_IN / 2, CAM_IN / 2, CAM_WALL, CAM_T - CAM_WALL)
+    return cube + Pos(0, 0, 0) * Rot(180, 0, 0) * cam_spigot() + Pos(0, -CAM_T / 2, CAM_T / 2) * Rot(90, 0, 0) * cam_spigot()
+
+
+def cam_cap_length(book_y):
+    """The cap closes the arm end; its centre is over the book centre."""
+    return 2 * (CAM_POST_Y - CAM_T / 2 - CAM_ARM - book_y)
+
+
+def cam_cap(book_y=None):
+    """Closes the arm end. Its spigot points +y into the arm. Tie the webcam under it with 2 cable ties through the
+    two slots, lens down. Origin: the face toward the arm, on the arm axis."""
+    n = cam_cap_length(PEN_Y if book_y is None else book_y)
+    body = box(-CAM_T / 2, CAM_T / 2, -n, 0, -CAM_T / 2, CAM_T / 2)
+    body -= box(-CAM_IN / 2, CAM_IN / 2, -n + CAM_WALL, -CAM_WALL, -CAM_IN / 2, CAM_IN / 2)
+    for y in (-n / 2 - 15, -n / 2 + 15):                  # cable-tie slots through the top and bottom walls
+        body -= box(-6, 6, y - 2, y + 2, -CAM_T, CAM_T)
+    return body + Rot(-90, 0, 0) * cam_spigot()
+
+
 PARTS = {"pen_carriage": pen_carriage, "pen_carriage_lower": pen_carriage_lower, "pen_slider": pen_slider, "y_carriage": y_carriage,
          "motor_mount": motor_mount, "motor_mount_b": lambda: motor_mount("B"), "idler_corner": idler_corner,
          "cradle_mg90s": lambda: servo_cradle(MG90S), "cradle_mg996r": lambda: servo_cradle(MG996R, **MG996R_FIT),
          "lifter_finger": lifter_finger, "clamp_finger": clamp_finger, "page_arm": page_arm,
          "rub_bracket": rub_bracket, "rub_lever": rub_lever,
          "belt_tensioner_a": belt_tensioner, "belt_tensioner_b": lambda: belt_tensioner("B"),
-         "fit_test": fit_test}
+         "fit_test": fit_test, "cam_foot": cam_foot, "cam_tube_post": lambda: cam_tube(CAM_POST),
+         "cam_joiner": cam_joiner, "cam_elbow": cam_elbow, "cam_tube_arm": lambda: cam_tube(CAM_ARM), "cam_cap": cam_cap}
 
 def PHASES(right):
-    """What to print, in order. Phase 1 makes the machine write. Phase 2 is the page turner. (The webcam needs no print:
-    a bought gooseneck holder clamps to the base board edge.)"""
+    """What to print, in order. Phase 1 makes the machine write. Phase 2 is the page turner and the webcam holder."""
     return {"first": [(1, "fit_test", fit_test)],
             # Phase 1 in four print batches (one plate each, 6 to 9 h). Print them in this order: batch a lets you test
             # the bearing and guide rod fits on the real carriage first.
@@ -454,20 +521,26 @@ def PHASES(right):
             "phase1_d_motor_right": [(1, "motor_mount_right_belt_b", right(lambda: motor_mount("B")))],
             "phase2_page_turner": [(3, "cradle_mg90s", PARTS["cradle_mg90s"]), (1, "cradle_mg996r", PARTS["cradle_mg996r"]),
                                    (1, "lifter_finger", lifter_finger), (2, "clamp_finger", clamp_finger), (1, "page_arm", page_arm),
-                                   (1, "rub_bracket", rub_bracket), (1, "rub_lever", rub_lever)]}
+                                   (1, "rub_bracket", rub_bracket), (1, "rub_lever", rub_lever)],
+            # Tubes lie flat; the cap stands on its closed end; the elbow stands on its down spigot (a little support).
+            "phase2_webcam_holder": [(1, "cam_foot", cam_foot), (2, "cam_tube_post", lambda: Rot(0, 90, 0) * cam_tube(CAM_POST)),
+                                     (1, "cam_joiner", lambda: Pos(0, 0, 20) * cam_joiner()),
+                                     (1, "cam_elbow", lambda: Pos(0, 0, 20) * cam_elbow()),
+                                     (1, "cam_tube_arm", lambda: Rot(0, 90, 0) * cam_tube(CAM_ARM)),
+                                     (1, "cam_cap", lambda: Rot(90, 0, 0) * cam_cap())]}
 
 
 # Every screw, bolt, nut and washer the build uses, by BOM name: (pieces per pack, {use: count}).
 # check.py compares these with BOM.csv: each BOM row must hold the total plus at least one spare.
 BOARD_HOLES = 12      # Uno R3, Uno Q and XL4015: 4 holes each. Each board stands on two M3 nuts per hole (4.8 mm)
 FASTENERS = {
-    "M3 x 10 mm button-head": (25, {"motors, 4 each": 8, "rub bracket": 2}),
+    "M3 x 10 mm button-head": (25, {"motors, 4 each": 8, "rub bracket": 2, "webcam holder spigots, 2 each": 12}),
     "M3 x 16 mm button-head": (25, {"boards, down into the base board": BOARD_HOLES}),
     "M3 x 25 mm button-head": (25, {"idlers": 6, "pen clamp": 1, "belt tensioners": 2, "pen carriage lower part": 2}),
     "M3 nuts": (25, {"pen clamp": 1, "under the boards, 2 per hole": 2 * BOARD_HOLES}),
     "M3 washers": (25, {"idlers, one under and one over each": 12}),
-    "Wood screws, 4 x 20 mm": (1, {"motor mount feet": 10, "idler corner feet": 2, "webcam post and arm": 3}),
-    "Wood screws, 4 x 12 mm": (1, {"servo cradle flanges": 8}),
+    "Wood screws, 4 x 20 mm": (1, {"motor mount feet": 10, "idler corner feet": 2}),
+    "Wood screws, 4 x 12 mm": (1, {"servo cradle flanges": 8, "webcam holder foot": 4}),
 }
 
 
@@ -480,7 +553,9 @@ def screw_checks():
     assert 6 <= 25 - web <= 10 - 1, "M3 x 25 at the pen carriage lower part: too short, or past its 10 mm hole"
     assert 16 - 1.6 - 2 * 2.4 < MDF, "M3 x 16 at a board comes out under the base board"
     assert min(RISERS.values()) * MDF + MDF >= 20 - 4, "4 x 20 wood screw comes out under the base board"
-    assert 12 - 2 < MDF, "4 x 12 wood screw comes out under the base board"
+    assert 12 - 2 < MDF and 12 - CAM_FOOT < MDF, "4 x 12 wood screw comes out under the base board"
+    assert 10 - CAM_WALL > 3, "M3 x 10 at a webcam spigot: too short to pass the 3 mm spigot wall"
+    assert max(CAM_POST, CAM_ARM) <= 250, "a webcam holder tube does not fit the 256 mm bed"
 
 
 if __name__ == "__main__":
