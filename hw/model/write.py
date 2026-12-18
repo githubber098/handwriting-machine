@@ -497,6 +497,22 @@ def drop_next_word(strokes: list[np.ndarray]) -> list[np.ndarray]:
     return strokes
 
 
+def drop_after_word(off: np.ndarray, trace: list[int], n: int) -> np.ndarray:
+    """off without the strokes that start right of all the ink before them once the attention is past the word's
+    n tokens.
+
+    The model writes the word and a space, and may begin the next word close after it: model K's sheets had a short
+    dash after ಪ್ರಕಾರ, ಸ್ನೇಹ and ಅಕ್ಕ (run 10, 2026-12-18) that drop_next_word kept, as it started too near.
+    A late mark inside the word, such as the hook under ಧ, stays."""
+    if len(trace) != len(off):
+        return off
+    x = np.cumsum(off[:, 0])
+    for i in range(1, len(off)):
+        if off[i - 1, 2] > 0.5 and trace[i] >= n and x[i] > x[:i].max():  # a new stroke starts at i
+            return off[:i]
+    return off
+
+
 def spelled_ok(trace: list[int], n: int, word: str = "") -> bool:
     """True if the attention went over the n characters of the word in order: from 0, one at a time, to n - 1.
 
@@ -552,7 +568,8 @@ def write_word(net, norm: list[float], word: str, bias: float = 1.0, seed: int |
                 ok = spelled_ok(trace, len(spans(word, script))) and len(off) < limit
                 if ok:
                     break
-            strokes = drop_stray_dots(drop_next_word(from_offsets(off)), word, script)
+            strokes = drop_stray_dots(drop_next_word(from_offsets(drop_after_word(off, trace, len(spans(word, script))))),
+                                      word, script)
             d = kshape.distance(strokes, word, list(fonts)) if fonts and strokes else 0.0
             score = (not ok, d > shape_limit, d)
             if best is None or score < best[0]:

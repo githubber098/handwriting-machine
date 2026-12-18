@@ -390,3 +390,14 @@ def test_kannada_word_is_written_again_until_its_shape_passes(monkeypatch):
     monkeypatch.setattr(ks, "distance", lambda *a: next(dist))
     strokes, flawed = w.write_word(net, NORM, "ಮತ್ತು", 1.0, 0)
     assert len(n) == 3 and flawed is False  # the third try (1.0) is under the limit (2.0)
+
+
+def test_strokes_begun_after_the_word_are_dropped():
+    from hw.model.write import drop_after_word
+    off = np.array([[0, 0, 0], [1, 0, 1], [0, 1, 0], [1, 1, 1], [2, 0, 0], [1, 0, 1]], float)
+    assert len(drop_after_word(off, [0, 0, 1, 2, 3, 3], 3)) == 4  # the third stroke starts on the space (token 3)
+    assert len(drop_after_word(off, [0, 0, 1, 2, 2, 3], 3)) == 6  # a stroke that ends there is the word's own
+    assert len(drop_after_word(off, [0, 1], 3)) == 6  # no trace for each step: nothing is cut
+    back = off.copy()
+    back[4, 0] = -3  # the late stroke starts inside the word, as the hook of ಧ does
+    assert len(drop_after_word(back, [0, 0, 1, 2, 3, 3], 3)) == 6
