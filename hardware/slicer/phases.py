@@ -1,6 +1,7 @@
 """Slices every print phase and checks each result. Run from hardware/ after parts.py:
     python3 slicer/phases.py
-For each folder in out/print/ (except first/): slice.sh with the strong profile, then check that the .gcode.3mf opens
+For each folder in out/print/ (except first/): slice.sh with the strong profile (light.json for a folder whose name
+ends in _light), then check that the .gcode.3mf opens
 (a zip whose XML parses) and holds one object per part in parts.PHASES. Ends with "SLICE PASSED" or "SLICE FAILED".
 """
 import re
@@ -32,7 +33,7 @@ if __name__ == "__main__":
         files = []
         for stl in sorted(folder.glob("*x_*.stl")):
             files += [str(stl)] * int(stl.name.split("x_")[0])
-        r = subprocess.run([str(HERE / "slice.sh"), str(HERE / "strong.json"), str(folder), folder.name, *files],
+        r = subprocess.run([str(HERE / "slice.sh"), str(HERE / ("light.json" if folder.name.endswith("_light") else "strong.json")), str(folder), folder.name, *files],
                            capture_output=True, text=True)
         print(folder.name, r.stdout.strip() or r.stderr.strip()[-300:])
         try:

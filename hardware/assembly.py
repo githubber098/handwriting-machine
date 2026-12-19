@@ -17,7 +17,8 @@ GAP = 1.0                                  # the moving parts stop this far from
 YC_HALF = (p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2
 G_MAX = Y_ROD / 2 - 20 - YC_HALF - GAP     # gantry travel: the rod clamps take 20 mm at each end
 PX_MAX = XR - p.YC_IN - (2 * p.LM8[1] + 2) / 2 - GAP
-PX_MIN = -PX_MAX                           # the pen reaches the left page margin too
+PX_MIN = -PX_MAX + p.HOME_LOSS             # the left end: the X home switch takes some travel
+G_BACK = G_MAX - p.HOME_LOSS               # the back end: the Y home switch takes some travel
 BOOK_Y = p.BOOK_Y                          # the whole book lies on the back boards
 WEBCAM_Z = p.CAM_Z                         # underside of the webcam arm above the board: the webcam hangs about 400 mm over the book
 
@@ -92,6 +93,7 @@ def frame():
     out["cam_cap"] = Pos(0, arm_end, WEBCAM_Z + t / 2) * p.cam_cap(BOOK_Y)
     rod_y = Rot(90, 0, 0) * Cylinder(p.ROD / 2, Y_ROD)
     out["y_rod_L"], out["y_rod_R"] = Pos(-XR, 0, rz) * rod_y, Pos(XR, 0, rz) * rod_y
+    out["y_home_switch"] = Pos(-XR, Y_ROD / 2, rz) * p.home_switches()[1]
     return out
 
 
@@ -112,6 +114,7 @@ def gantry(g, px, slider=0):
     rz = p.ROD_Z
     out = {}
     out["y_carriage_L"], out["y_carriage_R"] = left_right(p.y_carriage(), XR, g, rz)
+    out["x_home_switch"] = Pos(-XR, g, rz) * p.home_switches()[0]
     out["pen_carriage"] = Pos(px, g, rz) * p.pen_carriage()
     out["pen_carriage_lower"] = Pos(px, g, rz) * p.pen_carriage_lower()
     out["tensioner_A"] = Pos(px - 2 - p.TENS_GAP, g + p.BELT_Y, rz + p.H / 2) * p.belt_tensioner("A")
@@ -216,8 +219,8 @@ def clashes(shapes, min_mm3=1.0):
 
 if __name__ == "__main__":
     static = frame()
-    print(f"Y rod axes at x = +-{XR:.0f}; gantry travel y +-{G_MAX:.0f}; pen travel x +-{PX_MAX:.0f}, "
-          f"y {BOOK_Y - G_MAX:.0f} to {BOOK_Y + G_MAX:.0f}")
+    print(f"Y rod axes at x = +-{XR:.0f}; gantry travel y {-G_MAX:.0f} to {G_BACK:.0f}; pen travel x {PX_MIN:.0f} to {PX_MAX:.0f}, "
+          f"y {BOOK_Y - G_MAX:.0f} to {BOOK_Y + G_BACK:.0f}")
     print(f"Book: x +-{PAGE[0]:.0f}, y {BOOK_Y - PAGE[1] / 2:.0f} to {BOOK_Y + PAGE[1] / 2:.0f}; "
           f"carriage bottom {p.ROD_Z + p.CARRIAGE_LOW:.1f} mm above the board, book top {BOOK_T:.0f}")
     board = static["base_board"].bounding_box()
@@ -227,7 +230,7 @@ if __name__ == "__main__":
                                                               or b.min.Y < board.min.Y or b.max.Y > board.max.Y):
             print("OFF THE BOARD", name)
     bad = clashes(static)
-    for g in (-G_MAX, 0.0, G_MAX):              # corners, edge midpoints and the centre of the travel
+    for g in (-G_MAX, 0.0, G_BACK):             # corners, edge midpoints and the centre of the travel
         for px in (PX_MIN, 0.0, PX_MAX):
             for sl in (0, 1, 2):
                 off_page = abs(g + p.PEN_Y - BOOK_Y) > PAGE[1] / 2      # the pen goes down only over the page
@@ -241,11 +244,11 @@ if __name__ == "__main__":
     zl, za, front = p.shaft_z(p.MG90S), p.shaft_z(p.MG996R, **p.MG996R_FIT), BOOK_Y - PAGE[1] / 2
     horn_axis = Axis((p.LIFT_X, p.PEN_Y - 5.5 - 4, p.ROD_Z + p.LIFT_SHAFT_Z), (0, -1, 0))   # gantry at (0, 0)
     swings = [("pen_horn", horn_axis, -10, 18, (0.0, 0.0)),        # swings left and up under the shelf
-              ("page_arm", Axis((0, front - 12.8, za), (0, 1, 0)), 5, 35, (G_MAX, 0.0)),
+              ("page_arm", Axis((0, front - 12.8, za), (0, 1, 0)), 5, 35, (G_BACK, 0.0)),
               ("lifter_finger", Axis((194.5, front - 26, zl), (1, 0, 0)), 5, 18, (BOOK_Y - p.PEN_Y - 85.0, 155.0)),
-              ("lifter_finger", Axis((194.5, front - 26, zl), (1, 0, 0)), 5, 18, (G_MAX, 155.0)),
-              ("clamp_finger_R", Axis((212.5, BOOK_Y, zl), (-1, 0, 0)), 10, 9, (G_MAX, 0.0)),
-              ("clamp_finger_L", Axis((-212.5, BOOK_Y, zl), (1, 0, 0)), -10, 9, (G_MAX, 0.0))]
+              ("lifter_finger", Axis((194.5, front - 26, zl), (1, 0, 0)), 5, 18, (G_BACK, 155.0)),
+              ("clamp_finger_R", Axis((212.5, BOOK_Y, zl), (-1, 0, 0)), 10, 9, (G_BACK, 0.0)),
+              ("clamp_finger_L", Axis((-212.5, BOOK_Y, zl), (1, 0, 0)), -10, 9, (G_BACK, 0.0))]
     for name, axis, step, n, (g, px) in swings:
         here = {**static, **gantry(g, px), **belts(g, px)}
         skip = (name, "open_book", "pen_slider" if name == "pen_horn" else "")   # the horn lifts the slider: that is its job

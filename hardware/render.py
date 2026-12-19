@@ -10,6 +10,7 @@ import parts as p
 
 PRINTED = "#e8742c"     # orange PLA
 COLOURS = [             # first match in the part name wins
+    ("switch", "#262626"),
     ("base_board", "#d8b98a"),
     ("open_book", "#f4f1e8"), ("rod", "#b8bcc2"), ("guide", "#b8bcc2"), ("belt", "#202020"),
     ("pulley", "#9aa0a6"), ("idler", "#9aa0a6"), ("motor_", "#2b2b2b"), ("servo", "#2d5fb3"),

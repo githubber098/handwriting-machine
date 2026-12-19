@@ -1,4 +1,4 @@
-"""Writing machine parts (2026-12-19: 500 mm Y rods, notebooks up to 40 mm thick, printed corner columns, 4 home boards).
+"""Writing machine parts (2026-12-19: 500 mm Y rods, notebooks up to 30 mm thick, printed corner columns, 4 home boards).
 
 CoreXY on 8 mm rods with LM8UU bearings, GT2 6 mm belts on two levels, NEMA 17 motors, an SG90 pen lift.
 Units are mm. Z points up. The X rods run along X (across the open book); the Y rods run along Y.
@@ -20,8 +20,8 @@ OUT = Path(__file__).parent / "out"
 # Bought parts
 ROD = 8.0             # smooth rod diameter
 LM8 = (15.0, 24.0)    # LM8UU outer diameter, length
-GUIDE = 6.0           # pen-lift guides: 6 x 70 mm hardened dowel pins, bought at length (the owner has no saw)
-GUIDE_L = 70.0
+GUIDE = 6.0           # pen-lift guides: 6 x 60 mm hardened dowel pins, bought at length (the owner has no saw)
+GUIDE_L = 60.0
 M3 = 3.4              # clearance hole for M3
 M3_TAP = 2.8          # an M3 screw cuts its own thread in a PLA hole this size
 NEMA_HOLE = 4.5       # depth of the M3 threads in the motor face
@@ -31,7 +31,7 @@ SG90_H = 22.7         # SG90 body height (the shaft side is the top)
 SG90_TAB = 6.8        # SG90 mounting tabs: their back face is this far below the top face
 SG90_SHAFT = 5.9      # SG90 shaft centre from the near end of the body
 LIFT_X = -15.5        # pen-lift servo shaft, from the pen axis (left of the pen)
-LIFT_R = 23.0         # pen-lift horn (printed lift_horn, glued to the SG90 horn): shaft to the tip that lifts the shelf
+LIFT_R = 18.0         # pen-lift horn (printed lift_horn, glued to the SG90 horn): shaft to the tip that lifts the shelf
 PEN_D = 9.6           # Pilot V7 cartridge system: grip diameter, where the clamp holds it (JetPens)
 PEN_MAX = 12.0        # widest part of the barrel (JetPens)
 GUIDE_X = 11.5        # guide rods left and right of the pen
@@ -47,10 +47,10 @@ PRESS_H = 0.15        # press fit in a horizontal (teardrop) hole: tune it on th
 SLIDE = 0.35          # sliding fit
 
 # Layout (the notebook is 210 x 279.4 mm per page, so the open book is 420 x 279.4 mm)
-BOOK_T = 40.0         # thickest notebook (closed): at the first pages one side of the open book is this thick
-ROD_Z = 60.0          # rod centres above the board: the lower guide arm clears a 40 mm book by 3.5 mm
+BOOK_T = 30.0         # thickest notebook (closed): at the first pages one side of the open book is this thick
+ROD_Z = 50.0          # rod centres above the board: the lower guide arm clears a 30 mm book by 3.5 mm
 MDF = 18.0            # the owner's home MDF boards are 18 to 20 mm thick: the screw checks use the thinnest
-Y_ROD = 500.0         # Y rods run from y = -250 to +250: pages up to 395 mm tall
+Y_ROD = 500.0         # Y rods run from y = -250 to +250: pen travel up to 387 mm (the Y home switch takes 8 mm)
 # Each frame corner part stands on the board on its own printed column (no saw is needed) and is held by 4 x 20 mm
 # wood screws through its feet. Every belt height comes from the printed part.
 X_GAP = 40.0          # distance between the two X rods (along Y)
@@ -63,6 +63,11 @@ IDLER_X = 12.0        # belt A idlers and the belt A motor pulley sit this far i
 B_X = -1.0            # belt B idlers and the belt B motor pulley: here, so their posts clear the belt A idlers
 YC_IN = 26.0          # inner face of a Y carriage, from the Y rod axis
 X_ROD_IN = 16.0       # how far an X rod goes into a Y carriage
+# Home switches (2026-12-19): two KW11 roller-lever micro switches, both at the back-left home corner. Measure yours:
+SWITCH = (27.8, 15.9, 10.3)   # length (the lever side), height (lever side to terminal side), thickness
+SW_HOLES = 22.2       # the two 3.1 mm holes: this far apart, along the length
+SW_HOLE_IN = 5.1      # the hole line: this far from the terminal side
+HOME_LOSS = 8.0       # travel lost at each home end: the roller sticks out about 5 mm and GRBL backs off after the click
 
 
 def _tear_top(r, length, axis):
@@ -150,13 +155,13 @@ def pen_carriage():
 PEN_Y = -(X_GAP + LM8[0] + 2 * WALL) / 2 - 3 - 14   # pen axis from the carriage centre line
 ARM_T = 5.0           # guide arm thickness
 SLIDER_H = 14.0       # pen slider body height
-TRAVEL = 45.0         # pen slider travel: the tip goes from the board to 45 mm, above a 40 mm book
+TRAVEL = 35.0         # pen slider travel: the tip goes from the board to 35 mm, above a 30 mm book
 # z of the upper and lower guide arm centres. The lower arm is just under the carriage body; the slider travels above it.
 ARMS = (-H / 2 - ARM_T / 2 + ARM_T + TRAVEL + SLIDER_H, -H / 2 - ARM_T / 2)
 SLIDER_LOW = ARMS[1] + ARM_T / 2 + SLIDER_H / 2      # slider centre on the lower arm, from the rod centre
 PEN_DROP = ROD_Z + SLIDER_LOW   # the tip is this far straight below the slider centre: on the board at the lowest slider
 LOWER_SCREWS = (-15.0, 15.0)     # x of the two M3 x 16 screws that hold pen_carriage_lower
-RUB_Z = 2.0           # rub bracket origin above the rod centre: its servo seat clears a 40 mm book
+RUB_Z = 2.0           # rub bracket origin above the rod centre: its servo seat clears a 30 mm book
 LOWER_Y = -(X_GAP + LM8[0] + 2 * WALL) / 2 - 1.5  # their y: in the plate, 3 mm from its front face
 
 
@@ -264,7 +269,26 @@ def y_carriage():
     # Each idler turns its belt from along X (at y = +-BELT_Y, to the pen carriage) to along +Y, on its outer side
     body += idler_post(IDLER_X, BELT_Y + PULLEY_R, BELTS[0], H / 2)
     body += idler_post(B_X, -BELT_Y + PULLEY_R, BELTS[1], H / 2)
+    # X home switch (left carriage only), flat on the top face at the inner edge, roller end at the back: the left
+    # belt B clamp post of the pen carriage presses the roller. Two M3 x 16 into these pilots.
+    for y in (-SW_HOLES / 2, SW_HOLES / 2):
+        body -= bore_z(M3_TAP, 10, x=YC_IN - SWITCH[1] + SW_HOLE_IN, y=-L / 2 + SWITCH[0] / 2 + y, z=H / 2 - 5)
     return body
+
+
+SW_TOP = 5.5          # Y home switch top, above the rod centre: under the motor plate
+
+
+def home_switches():
+    """The two switches as plain shapes (body, terminals, roller), for the clash check. X: in left Y carriage
+    coordinates. Y: in belt A motor mount coordinates, on the clamp's inner face, lever edge flush with its front."""
+    L, (sl, sh, st) = X_GAP + LM8[0] + 2 * WALL, SWITCH
+    x0, y1 = YC_IN - sh, -L / 2 + sl
+    x_sw = (box(x0, YC_IN, -L / 2, y1, H / 2, H / 2 + st) + box(x0 - 6, x0, -L / 2 + 4, y1 - 4, H / 2, H / 2 + st)
+            + box(YC_IN, YC_IN + 5, y1 - 5, y1, H / 2 + 2.5, H / 2 + st - 2.5))
+    y_sw = (box(20, 20 + st, -20, -20 + sh, SW_TOP - sl, SW_TOP) + box(20, 20 + st, -20 + sh, -20 + sh + 6, SW_TOP - sl + 4, SW_TOP - 4)
+            + box(22.5, 20 + st - 2.5, -25, -20, SW_TOP - 5, SW_TOP))
+    return x_sw, y_sw
 
 
 MOTOR_Y = 25.0        # motor axis behind the back end of the Y rod
@@ -307,6 +331,9 @@ def motor_mount(belt="A"):
     feet += box(min(-12, x0), 20, -32, -20, floor, floor + 4)
     for x, y in ((x0 - 6, y0 + 8), (x0 - 6, y1 - 8), (x1 + 6, y1 - 7), (min(-12, x0) + 6, -26), (14, -26)):
         feet -= bore_z(4.5, 5, x, y, floor + 2)
+    if belt == "A":   # Y home switch on the clamp's inner face: the left Y carriage's back face presses its roller
+        for z in (-SW_HOLES / 2, SW_HOLES / 2):
+            clamp -= bore_x(M3_TAP, 10, x=15, y=-20 + SWITCH[1] - SW_HOLE_IN, z=SW_TOP - SWITCH[0] / 2 + z)
     return plate + walls + clamp + other + feet
 
 
@@ -548,10 +575,11 @@ def PHASES(right):
             # the bearing and guide rod fits on the real carriage first.
             "phase1_a_pen_head": [(1, "pen_carriage", pen_carriage), (1, "pen_carriage_lower", pen_carriage_lower),
                                   (1, "pen_slider", pen_slider_print), (1, "lift_horn", lift_horn)],
-            "phase1_b_y_carriages": [(1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage))],
-            "phase1_c_corners_straps": [(1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner)),
-                                        (1, "belt_tensioner_a", belt_tensioner), (1, "belt_tensioner_b", lambda: belt_tensioner("B")),
-                                        (5, "board_strap", board_strap)],
+            "phase1_b_y_carriages": [(1, "y_carriage_left", y_carriage), (1, "y_carriage_right", right(y_carriage)),
+                                     (1, "belt_tensioner_a", belt_tensioner), (1, "belt_tensioner_b", lambda: belt_tensioner("B"))],
+            # A folder name that ends in _light slices with light.json: these parts only hold the rod ends and the boards
+            "phase1_c_corners_straps_light": [(1, "idler_corner_left", idler_corner), (1, "idler_corner_right", right(idler_corner)),
+                                              (5, "board_strap", board_strap)],
             "phase1_d_motor_left": [(1, "motor_mount_left_belt_a", motor_mount)],
             "phase1_e_motor_right": [(1, "motor_mount_right_belt_b", right(lambda: motor_mount("B")))],
             "phase2_page_turner": [(1, "cradle_mg90s", PARTS["cradle_mg90s"]), (2, "cradle_mg90s_slotted", PARTS["cradle_mg90s_slotted"]), (1, "cradle_mg996r", PARTS["cradle_mg996r"]),
@@ -570,7 +598,8 @@ def PHASES(right):
 BOARD_HOLES = 12      # Uno R3, Uno Q and XL4015: 4 holes each. Each board stands on two M3 nuts per hole (4.8 mm)
 FASTENERS = {
     "M3 x 10 mm button-head": (25, {"motors, 4 each": 8, "rub bracket": 2, "webcam holder spigots, 2 each": 12}),
-    "M3 x 16 mm button-head": (25, {"boards, down into the base board": BOARD_HOLES, "pen carriage lower part": 2}),
+    "M3 x 16 mm button-head": (25, {"boards, down into the base board": BOARD_HOLES, "pen carriage lower part": 2,
+                                     "home switches, 2 each": 4}),
     "M3 x 25 mm button-head": (25, {"idlers": 6, "pen clamp": 1, "belt tensioners": 2}),
     "M3 nuts": (25, {"pen clamp": 1, "under the boards, 2 per hole": 2 * BOARD_HOLES}),
     "M3 washers": (25, {"idlers, one under and one over each": 12}),
@@ -590,6 +619,7 @@ def screw_checks():
     assert ROD_Z + ARMS[1] - ARM_T / 2 >= BOOK_T + 3, "the lower guide arm does not clear the thickest book"
     assert ROD_Z + SLIDER_LOW + TRAVEL - PEN_DROP >= BOOK_T + 3, "the pen does not lift 3 mm over the thickest book"
     assert 2 * LIFT_R >= TRAVEL, "the lift horn is too short for the slider travel"
+    assert 4 <= 16 - SWITCH[2] <= 10 - 1, "M3 x 16 at a home switch: too short, or past its 10 mm pilot"
     assert 16 - 1.6 - 2 * 2.4 < MDF, "M3 x 16 at a board comes out under the base board"
     for plate in (4, 3.0, STRAP_T, CAM_FOOT):            # corner feet, cradle flanges, straps, webcam foot
         assert 20 - plate < MDF, "4 x 20 wood screw comes out under the base board"
