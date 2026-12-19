@@ -12,15 +12,13 @@ from build123d import Compound, Cone, Cylinder, Plane, Pos, Rot, export_step, mi
 import parts as p
 
 XR = p.YC_IN - p.X_ROD_IN + 250.0          # Y rod axis from the centre: 500 mm X rods end inside the Y carriages
-Y_ROD = 400.0                              # Y rods run from y = -200 to +200
-PAGE = (210.0, 279.4)                      # one page (owner, 2026-11-27); the open book is two pages wide
-BOOK_T = 12.0                              # the open book is at most this thick on one side
+Y_ROD, PAGE, BOOK_T = p.Y_ROD, p.PAGE, p.BOOK_T   # rods, the owner's page, the thickest book (one side of it, open)
 GAP = 1.0                                  # the moving parts stop this far from the ends
 YC_HALF = (p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2
 G_MAX = Y_ROD / 2 - 20 - YC_HALF - GAP     # gantry travel: the rod clamps take 20 mm at each end
 PX_MAX = XR - p.YC_IN - (2 * p.LM8[1] + 2) / 2 - GAP
 PX_MIN = -PX_MAX                           # the pen reaches the left page margin too
-BOOK_Y = p.PEN_Y                           # the book centre sits under the pen when the gantry is centred
+BOOK_Y = p.BOOK_Y                          # the whole book lies on the back boards
 WEBCAM_Z = p.CAM_Z                         # underside of the webcam arm above the board: the webcam hangs about 400 mm over the book
 
 
@@ -31,10 +29,20 @@ def left_right(shape, x, y, z):
 
 def frame():
     rz = p.ROD_Z
-    # The base board reaches 40 mm further forward than the frame needs: the electronics sit on that strip,
-    # in front of the page arm and out of the carriage's path.
-    out = {"base_board": Pos(0, -26, -6) * __import__("build123d").Box(600, 580, 12),
-           "open_book": Pos(0, BOOK_Y, BOOK_T / 2) * __import__("build123d").Box(2 * PAGE[0], PAGE[1], BOOK_T)}
+    # The base: the owner's 4 MDF boards. The electronics sit at the front, out of the carriage's path.
+    B = __import__("build123d").Box
+    (bw, bd), (fw, fd), t = p.BACK_BOARD, p.FRONT_BOARD, p.MDF
+    boards = [Pos(sx * bw / 2, p.BOARD_BACK - bd / 2, -t / 2) * B(bw, bd, t) for sx in (-1, 1)]
+    boards += [Pos(sx * fw / 2, p.SEAM_Y - fd / 2, -t / 2) * B(fw, fd, t) for sx in (-1, 1)]
+    base = boards[0]
+    for b in boards[1:]:
+        base = base.fuse(b)
+    out = {"base_board": base,
+           "open_book": Pos(0, BOOK_Y, BOOK_T / 2) * B(2 * PAGE[0], PAGE[1], BOOK_T)}
+    # Seam straps: one behind the book and two in front of it on the middle seams, one at each end of the cross seam
+    for i, (x, y, turn) in enumerate(((0, 185, 0), (0, p.SEAM_Y - 160, 0), (0, p.SEAM_Y - 290, 0),
+                                      (-400, p.SEAM_Y, 90), (400, p.SEAM_Y, 90))):
+        out[f"board_strap_{i + 1}"] = Pos(x, y, 0) * Rot(0, 0, turn) * p.board_strap()
     out["motor_mount_L"] = left_right(p.motor_mount("A"), XR, Y_ROD / 2, rz)[0]
     out["motor_mount_R"] = left_right(p.motor_mount("B"), XR, Y_ROD / 2, rz)[1]
     out["idler_corner_L"], out["idler_corner_R"] = left_right(p.idler_corner(), XR, -Y_ROD / 2, rz)
@@ -43,12 +51,6 @@ def frame():
         mx, plate_top = p.motor_axis(belt)
         motor = Pos(mx, p.MOTOR_Y, plate_top - 6 - length / 2) * __import__("build123d").Box(face, face, length)
         out[f"motor_{side}"] = left_right(motor, XR, Y_ROD / 2, rz)[k]
-    # MDF risers: each one is the footprint of the printed part that sits on it, from the board to the part's floor
-    B = __import__("build123d").Box
-    for name in ("motor_mount_L", "motor_mount_R", "idler_corner_L", "idler_corner_R"):
-        b = out[name].bounding_box()
-        out["riser_" + name[-1] + ("_back" if "motor" in name else "_front")] = (
-            Pos(b.center().X, b.center().Y, b.min.Z / 2) * B(b.size.X, b.size.Y, b.min.Z))
     # Page turner, at rest. A finger is placed with a Plane: z along the servo shaft, x opposite to the arm,
     # so local +y (the "down" side of the arm) points down.
     def finger(shape, hub, shaft, arm, tilt_deg=0.0):
@@ -62,21 +64,22 @@ def frame():
     out["lifter_cradle"] = Pos(192, front - 26, 0) * Rot(0, 0, -90) * p.servo_cradle(p.MG90S)
     out["lifter_finger"] = finger(p.lifter_finger(), (194.5, front - 26, zl), (1, 0, 0), (0, 1, 0), 3.0)
     for side, sx in (("R", 1), ("L", -1)):
-        cradle = Pos(215, BOOK_Y, 0) * Rot(0, 0, 90) * p.servo_cradle(p.MG90S)
+        cradle = Pos(215, BOOK_Y, 0) * Rot(0, 0, 90) * p.servo_cradle(p.MG90S, slot=p.CLAMP_SLOT)
         out[f"clamp_cradle_{side}"] = cradle if sx > 0 else mirror(cradle, Plane.YZ)
         out[f"clamp_finger_{side}"] = finger(p.clamp_finger(), (sx * 212.5, BOOK_Y, zl), (-sx, 0, 0), (0, -1, 0))
     za = p.shaft_z(p.MG996R, **p.MG996R_FIT)
-    out["page_arm_cradle"] = Pos(0, -205, 0) * p.servo_cradle(p.MG996R, **p.MG996R_FIT)
-    out["page_arm"] = finger(p.page_arm(), (0, -203 + 2, za), (0, 1, 0), (-1, 0, 0))   # rests on the left
+    out["page_arm_cradle"] = Pos(0, front - 16.8, 0) * p.servo_cradle(p.MG996R, **p.MG996R_FIT)
+    out["page_arm"] = finger(p.page_arm(), (0, front - 12.8, za), (0, 1, 0), (-1, 0, 0))   # rests on the left
     # Electronics (bought boards as plain boxes, each corner on two M3 nuts: 4.8 mm): heights include parts on top
     B2 = __import__("build123d").Box
-    fy = -316 + 4                                   # 4 mm in from the front edge of the base board
+    fy = p.SEAM_Y - p.FRONT_BOARD[1] + 4            # 4 mm in from the front edge of the base
+    ex = 40                                         # right of the strap on the middle seam
     # The Uno R3 sits near the middle, so each motor cable (along the board edges) is under 0.9 m.
     # Its USB-B and power jacks face left. The Uno Q sits next to the XL4015: its 5 V wires stay short.
-    out["uno_r3_cnc_shield"] = Pos(40, fy + 26.7, 16.5) * B2(68.6, 53.4, 33)   # drivers and heat sinks on top
-    out["xl4015_buck"] = Pos(112, fy + 11.5, 10.5) * B2(54, 23, 21)
-    out["uno_q"] = Pos(184, fy + 26.7, 10.5) * B2(68.6, 53.4, 21)
-    out["breadboard"] = Pos(254, fy + 17.5, 4.5) * B2(45, 35, 9)
+    out["uno_r3_cnc_shield"] = Pos(ex + 40, fy + 26.7, 16.5) * B2(68.6, 53.4, 33)   # drivers and heat sinks on top
+    out["xl4015_buck"] = Pos(ex + 112, fy + 11.5, 10.5) * B2(54, 23, 21)
+    out["uno_q"] = Pos(ex + 184, fy + 26.7, 10.5) * B2(68.6, 53.4, 21)
+    out["breadboard"] = Pos(ex + 254, fy + 17.5, 4.5) * B2(45, 35, 9)
     # Webcam holder (phase 2): printed tubes, a post at the back edge and an arm to over the book centre
     py, t = p.CAM_POST_Y, p.CAM_T
     out["cam_foot"] = Pos(0, py, 0) * p.cam_foot()
@@ -92,7 +95,7 @@ def frame():
     return out
 
 
-SLIDER_Z = (-16.0, 6.0, BOOK_T + p.PEN_DROP - p.ROD_Z)   # slider centre from the rod centre: lowest (tip on the board), highest, tip on the thick book
+SLIDER_Z = (p.SLIDER_LOW, p.SLIDER_LOW + p.TRAVEL, BOOK_T + p.PEN_DROP - p.ROD_Z)   # slider centre from the rod centre: lowest (tip on the board), highest, tip on the thick book
 
 
 RUB_X = 20 - p.RUB_SEAT_X   # rub servo shaft, left of the pen
@@ -101,7 +104,7 @@ RUB_X = 20 - p.RUB_SEAT_X   # rub servo shaft, left of the pen
 def rub_lever_at(px, g, up=True):
     """The rub lever on its servo horn: up (rest) or down (pad on the page)."""
     plate_face = -(p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2 - 6
-    hub = (px - RUB_X, g + plate_face - 2 - 48.5 - p.SG90_TAB - 6, p.ROD_Z - 8 + p.SG90[0] / 2 - p.SG90_SHAFT)
+    hub = (px - RUB_X, g + plate_face - 2 - 48.5 - p.SG90_TAB - 6, p.ROD_Z + p.RUB_Z + p.SG90[0] / 2 - p.SG90_SHAFT)
     return Plane(origin=hub, x_dir=(-1 if up else 1, 0, 0), z_dir=(0, -1, 0)).location * p.rub_lever()
 
 
@@ -114,12 +117,12 @@ def gantry(g, px, slider=0):
     out["tensioner_A"] = Pos(px - 2 - p.TENS_GAP, g + p.BELT_Y, rz + p.H / 2) * p.belt_tensioner("A")
     out["tensioner_B"] = Pos(px + 2 + p.TENS_GAP, g - p.BELT_Y, rz + p.H / 2) * Rot(0, 0, 180) * p.belt_tensioner("B")
     plate_face = -(p.X_GAP + p.LM8[0] + 2 * p.WALL) / 2 - 6        # front face of the carriage plate
-    out["rub_bracket"] = Pos(px - 20, g + plate_face - 2, rz - 8) * p.rub_bracket()
+    out["rub_bracket"] = Pos(px - 20, g + plate_face - 2, rz + p.RUB_Z) * p.rub_bracket()
     # Rub SG90 in its seat: tabs on the seat front face, shaft forward, near the upper end. Lever at rest points up.
     B = __import__("build123d").Box
     y_top = g + plate_face - 2 - 48.5 - p.SG90_TAB                # servo top face (the shaft side)
-    out["rub_servo"] = (Pos(px - RUB_X, y_top + p.SG90_H / 2, rz - 8) * B(p.SG90[1], p.SG90_H, p.SG90[0])
-                        + Pos(px - RUB_X, y_top + p.SG90_TAB - 1.25, rz - 8) * B(p.SG90[1], 2.5, 32.2))
+    out["rub_servo"] = (Pos(px - RUB_X, y_top + p.SG90_H / 2, rz + p.RUB_Z) * B(p.SG90[1], p.SG90_H, p.SG90[0])
+                        + Pos(px - RUB_X, y_top + p.SG90_TAB - 1.25, rz + p.RUB_Z) * B(p.SG90[1], 2.5, 32.2))
     out["rub_lever"] = rub_lever_at(px, g, up=True)
     out["pen_slider"] = Pos(px, g + p.PEN_Y, rz + SLIDER_Z[slider]) * p.pen_slider()
     # The pen, 150 mm: a 20 mm cone to the tip, then the 12 mm barrel, leaning PEN_TILT forward from its tip.
@@ -238,8 +241,8 @@ if __name__ == "__main__":
     zl, za, front = p.shaft_z(p.MG90S), p.shaft_z(p.MG996R, **p.MG996R_FIT), BOOK_Y - PAGE[1] / 2
     horn_axis = Axis((p.LIFT_X, p.PEN_Y - 5.5 - 4, p.ROD_Z + p.LIFT_SHAFT_Z), (0, -1, 0))   # gantry at (0, 0)
     swings = [("pen_horn", horn_axis, -10, 18, (0.0, 0.0)),        # swings left and up under the shelf
-              ("page_arm", Axis((0, -201, za), (0, 1, 0)), 5, 35, (G_MAX, 0.0)),
-              ("lifter_finger", Axis((194.5, front - 26, zl), (1, 0, 0)), 5, 18, (-85.0, 155.0)),
+              ("page_arm", Axis((0, front - 12.8, za), (0, 1, 0)), 5, 35, (G_MAX, 0.0)),
+              ("lifter_finger", Axis((194.5, front - 26, zl), (1, 0, 0)), 5, 18, (BOOK_Y - p.PEN_Y - 85.0, 155.0)),
               ("lifter_finger", Axis((194.5, front - 26, zl), (1, 0, 0)), 5, 18, (G_MAX, 155.0)),
               ("clamp_finger_R", Axis((212.5, BOOK_Y, zl), (-1, 0, 0)), 10, 9, (G_MAX, 0.0)),
               ("clamp_finger_L", Axis((-212.5, BOOK_Y, zl), (1, 0, 0)), -10, 9, (G_MAX, 0.0))]

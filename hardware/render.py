@@ -10,14 +10,14 @@ import parts as p
 
 PRINTED = "#e8742c"     # orange PLA
 COLOURS = [             # first match in the part name wins
-    ("riser", "#c9a46b"), ("base_board", "#d8b98a"), 
+    ("base_board", "#d8b98a"),
     ("open_book", "#f4f1e8"), ("rod", "#b8bcc2"), ("guide", "#b8bcc2"), ("belt", "#202020"),
     ("pulley", "#9aa0a6"), ("idler", "#9aa0a6"), ("motor_", "#2b2b2b"), ("servo", "#2d5fb3"),
     ("horn", "#f2f2f2"), ("pen", "#1f3fa8"), ("uno", "#1b7f8c"), ("xl4015", "#2c6e3f"),
     ("breadboard", "#f0f0f0"), ("webcam", "#111111"),
 ]
 PRINTED_NAMES = ("pen_carriage", "pen_slider", "y_carriage", "motor_mount", "idler_corner", "tensioner",
-                 "rub_bracket", "rub_lever", "cradle", "finger", "page_arm", "cam_")
+                 "rub_bracket", "rub_lever", "cradle", "finger", "page_arm", "cam_", "board_strap")
 
 
 def colour(name):

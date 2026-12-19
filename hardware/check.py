@@ -41,9 +41,9 @@ def bom_errors(rows):
     return errors
 
 
-SECTIONS = ["Order now", "Buy soon: local shop", "Print now", "Order with phase 2", "Print with phase 2"]
-WHEN = {"Order now": "Phase 1: the machine writes. Order these online today; free delivery is at 999 or more per store.",
-        "Buy soon: local shop": "Buy these while the phase 1 batches print. Ask for the MDF pieces in one visit.",
+SECTIONS = ["Order now", "Have at home", "Print now", "Order with phase 2", "Print with phase 2"]
+WHEN = {"Order now": "Phase 1: the machine writes. Order these online today; check each store for its free-delivery minimum.",
+        "Have at home": "No shop visit and no saw: these are things you already have.",
         "Print now": "", "Order with phase 2": "The page turner. Order these when phase 1 writes well.",
         "Print with phase 2": ""}
 

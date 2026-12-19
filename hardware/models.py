@@ -73,6 +73,11 @@ def cradle_mg90s():
 
 
 @model
+def cradle_mg90s_slotted():
+    return _pla(p.servo_cradle(p.MG90S, slot=p.CLAMP_SLOT), "cradle_mg90s_slotted")
+
+
+@model
 def cradle_mg996r():
     return _pla(p.servo_cradle(p.MG996R, **p.MG996R_FIT), "cradle_mg996r")
 
@@ -108,6 +113,16 @@ def fit_test():
 
 
 @model
+def board_strap():
+    return _pla(p.board_strap(), "board_strap")
+
+
+@model
+def lift_horn():
+    return _pla(p.lift_horn(), "lift_horn")
+
+
+@model
 def cam_foot():
     return _pla(p.cam_foot(), "cam_foot")
 
@@ -138,8 +153,8 @@ def cam_cap():
 
 
 ALL = [pen_carriage, pen_carriage_lower, pen_slider, y_carriage, motor_mount_a, motor_mount_b, idler_corner, belt_tensioner_a,
-       belt_tensioner_b, cradle_mg90s, cradle_mg996r,
-       lifter_finger, clamp_finger, page_arm, rub_bracket, rub_lever, fit_test,
+       belt_tensioner_b, cradle_mg90s, cradle_mg90s_slotted, cradle_mg996r,
+       lifter_finger, clamp_finger, page_arm, rub_bracket, rub_lever, fit_test, board_strap, lift_horn,
        cam_foot, cam_tube_post, cam_joiner, cam_elbow, cam_tube_arm, cam_cap]
 
 if __name__ == "__main__":
